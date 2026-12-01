@@ -1087,7 +1087,7 @@ contract BonaFideEscrowTest is EscrowFixture {
         _activate(maintainer, 0, 1 days, 2e6);
         (address agent, uint256 agentPk) = _signer("agent");
         bytes32 key = escrow.keyOf(REPO, BonaFideEscrow.Kind.PullRequest, 7);
-        uint256 validBefore = block.timestamp + 30 days;
+        uint256 validBefore = vm.getBlockTimestamp() + 30 days;
         bytes memory signature = _signReceive(agentPk, agent, 2e6, 0, validBefore, _nonce(key, SALT));
 
         address newMaintainer = makeAddr("newMaintainer");
@@ -1100,6 +1100,6 @@ contract BonaFideEscrowTest is EscrowFixture {
         assertEq(d.depositor, agent);
         assertEq(d.maintainer, newMaintainer);
         assertEq(d.forfeitBps, 5000);
-        assertEq(d.deadline, block.timestamp + 60 days);
+        assertEq(d.deadline, vm.getBlockTimestamp() + 60 days);
     }
 }
