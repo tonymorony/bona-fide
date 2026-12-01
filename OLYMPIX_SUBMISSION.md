@@ -83,8 +83,9 @@ configuration and triage database it reports 0 results after the fix.
 forge test
 ```
 
-**Result:** 235 passed, 0 failed, 0 skipped, in 14 suites. Before the review the same command gave 224 passed, 0
-failed: the review added 11 tests and changed none.
+**Result:** 235 passed, 0 failed, 0 skipped, in 14 suites, with forge 1.2.3. Before the review the same command gave
+224 passed, 0 failed: the review added 11 tests and changed none. forge 1.8.5, which CI pins, counts each of the
+three invariant suites as one test, so there the same run reports 219 tests.
 
 **Test files run:** `test/BonaFideEscrow.t.sol`, `test/BonaFideEscrow.fuzz.t.sol`, `test/BountyWallet.t.sol`,
 `test/BountyWallet.fuzz.t.sol`, `test/BountyWalletFactory.t.sol`, `test/CharityRouter.t.sol`,
@@ -104,7 +105,7 @@ calls.
 | F-06 | `test_F06_zeroShareForfeitDoesNotNeedTheSink` | `test/BonaFideEscrow.t.sol` | The fix. Fails on the original contract with `Blacklistable`, passes on the fixed one. |
 | F-06 | `test_F06_nonZeroShareStillGoesToTheSink` | `test/BonaFideEscrow.t.sol` | A share above zero is still transferred to the sink, exactly once. |
 | F-07 | `test_F07_aPendingBindingCanBeActivatedYearsLater` | `test/BonaFideEscrow.t.sol` | The open behaviour: a Binding proposed once is activated ten years later. |
-| F-08 | `test_F08_parametersOutliveCreateWithinTheTransaction` | `test/BountyWalletFactory.t.sol` | The open behaviour: `parameters()` still returns `create`'s arguments afterwards. |
+| F-08 | `test_F08_parametersOutliveCreateWithinTheTransaction` | `test/BountyWalletFactory.t.sol` | The open behaviour: `parameters()` still returns `create`'s arguments later in the same transaction. A helper contract makes both calls, because forge 1.8.5 clears transient storage between a test's own calls. |
 | F-08 | `test_F08_twoCreatesInOneTransactionEachGetTheirOwnParameters` | `test/BountyWalletFactory.t.sol` | Why it has no impact: the leftover values never reach another wallet. |
 | F-10 | `test_F10_aHugeBindingDelayLeavesAnEscrowThatCannotBindARepo` | `test/BonaFideEscrow.t.sol` | The open behaviour: with `bindingDelay = type(uint64).max` every proposal overflows. |
 | F-15 | `test_F15_anAuthorizationSignedUnderOneBindingDepositsUnderTheNext` | `test/BonaFideEscrow.t.sol` | The open behaviour: an authorization signed under a 0% share makes a Deposit under a 50% share. |

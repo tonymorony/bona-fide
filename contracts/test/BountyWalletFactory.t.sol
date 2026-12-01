@@ -113,17 +113,17 @@ contract BountyWalletFactoryTest is BountyFixture {
     }
 
     /// F-08 (open): `create` leaves its arguments in the factory's transient parameters for the rest of the
-    /// transaction. Only a wallet's constructor acts on them, and every `create` overwrites them first. A Foundry
-    /// test is one transaction.
+    /// transaction. Only a wallet's constructor acts on them, and every `create` overwrites them first. The reader
+    /// makes both calls itself, so they share a transaction whatever the test runner does between a test's calls.
     function test_F08_parametersOutliveCreateWithinTheTransaction() public {
+        CreateThenRead reader = new CreateThenRead();
         bytes32 otherRepo = keccak256("github:tonymorony/other");
-        _create(maintainer, otherRepo);
 
         (bytes32 repoId, address owner, uint256 perPayout, uint256 periodLimit, uint32 periodLength) =
-            factory.parameters();
+            reader.run(factory, otherRepo, PER_PAYOUT, PERIOD_LIMIT, PERIOD);
 
         assertEq(repoId, otherRepo);
-        assertEq(owner, maintainer);
+        assertEq(owner, address(reader));
         assertEq(perPayout, PER_PAYOUT);
         assertEq(periodLimit, PERIOD_LIMIT);
         assertEq(periodLength, PERIOD);
@@ -131,20 +131,42 @@ contract BountyWalletFactoryTest is BountyFixture {
 
     /// F-08: two wallets created in one transaction each get their own parameters, not the ones left behind.
     function test_F08_twoCreatesInOneTransactionEachGetTheirOwnParameters() public {
-        address other = makeAddr("otherMaintainer");
+        CreateThenRead creator = new CreateThenRead();
         bytes32 otherRepo = keccak256("github:tonymorony/other");
-        vm.prank(maintainer);
-        BountyWallet a = factory.create(otherRepo, 1e6, 2e6, 1 hours);
-        vm.prank(other);
-        BountyWallet b = factory.create(REPO, 3e6, 4e6, 2 hours);
 
-        assertEq(a.owner(), maintainer);
+        (BountyWallet a, BountyWallet b) = creator.createTwo(factory, otherRepo, REPO);
+
+        assertEq(a.owner(), address(creator));
         assertEq(a.repoId(), otherRepo);
         assertEq(a.perPayoutLimit(), 1e6);
+        assertEq(a.periodLimit(), 2e6);
         assertEq(a.periodLength(), 1 hours);
-        assertEq(b.owner(), other);
+        assertEq(b.owner(), address(creator));
         assertEq(b.repoId(), REPO);
+        assertEq(b.perPayoutLimit(), 3e6);
         assertEq(b.periodLimit(), 4e6);
         assertEq(b.periodLength(), 2 hours);
+    }
+}
+
+/// @dev Makes several calls to the factory within one call of its own, so within one transaction.
+contract CreateThenRead {
+    function run(
+        BountyWalletFactory factory,
+        bytes32 repoId,
+        uint256 perPayoutLimit,
+        uint256 periodLimit,
+        uint32 periodLength
+    ) external returns (bytes32, address, uint256, uint256, uint32) {
+        factory.create(repoId, perPayoutLimit, periodLimit, periodLength);
+        return factory.parameters();
+    }
+
+    function createTwo(BountyWalletFactory factory, bytes32 repoA, bytes32 repoB)
+        external
+        returns (BountyWallet a, BountyWallet b)
+    {
+        a = factory.create(repoA, 1e6, 2e6, 1 hours);
+        b = factory.create(repoB, 3e6, 4e6, 2 hours);
     }
 }
