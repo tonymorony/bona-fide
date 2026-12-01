@@ -197,7 +197,7 @@ contract BonaFideEscrow is EIP712, ReentrancyGuard {
         uint256 forfeited = d.amount * d.forfeitBps / 10_000;
         uint256 refunded = d.amount - forfeited;
         emit Forfeited(key, d.serial, forfeited, refunded);
-        usdc.safeTransfer(forfeitSink, forfeited);
+        if (forfeited != 0) usdc.safeTransfer(forfeitSink, forfeited);
         usdc.safeTransfer(depositor, refunded);
     }
 

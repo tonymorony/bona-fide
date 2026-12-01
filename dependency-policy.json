@@ -345,6 +345,7 @@
     "@humanfs/types",
     "@humanwhocodes/module-importer",
     "@humanwhocodes/retry",
+    "@isaacs/nonrecursive-glob-match",
     "@jridgewell/resolve-uri",
     "@jridgewell/sourcemap-codec",
     "@jridgewell/trace-mapping",

@@ -126,6 +126,41 @@ contract CharityRouterTest is Test {
         vm.prank(keeper);
         router.flush();
     }
+
+    // Security review findings, numbered as in OLYMPIX_SUBMISSION.md.
+
+    /// F-02 (accepted): the router never offers a CCTP fee. While the messenger refuses a transfer, the USDC waits.
+    function test_F02_aFlushTheMessengerRefusesLeavesTheBalanceWaiting() public {
+        usdc.mint(address(router), 5e6);
+        vm.mockCallRevert(
+            address(messenger), abi.encodeWithSelector(messenger.depositForBurn.selector), "Insufficient max fee"
+        );
+
+        vm.expectRevert("Insufficient max fee");
+        router.flush();
+        assertEq(usdc.balanceOf(address(router)), 5e6);
+        assertEq(usdc.allowance(address(router), address(messenger)), 0);
+
+        vm.clearMockedCalls();
+        router.flush();
+        assertEq(usdc.balanceOf(address(router)), 0);
+    }
+
+    /// F-04 (open): anyone can turn one base unit into a CCTP message of its own, each needing its own mint.
+    function test_F04_anyoneCanFlushDustAsItsOwnMessage() public {
+        address anyone = makeAddr("anyone");
+        usdc.mint(anyone, 3);
+
+        for (uint256 i = 0; i < 3; ++i) {
+            vm.startPrank(anyone);
+            usdc.transfer(address(router), 1);
+            router.flush();
+            vm.stopPrank();
+        }
+
+        assertEq(messenger.burnCount(), 3);
+        assertEq(messenger.burnAt(2).amount, 1);
+    }
 }
 
 contract CharityRouterWithEscrowTest is EscrowFixture {

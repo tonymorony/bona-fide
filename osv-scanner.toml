@@ -1,0 +1,7 @@
+# OSV-Scanner ignores for package-lock.json. docs/security/suppressions.md has the rules: each entry names the
+# exposure, and expires within 90 days.
+
+[[IgnoredVulns]]
+id = "GHSA-ghv9-86vm-4v8m"
+ignoreUntil = 2026-12-08
+reason = "cross-spawn 7.0.6: command injection when spawning a batch file on Windows. Here only ESLint and the agent's test MCP client reach cross-spawn, on Linux in CI and macOS on a laptop, and neither spawns a batch file; nothing that ships imports it. The fix, 7.1.0, was published on 2026-11-28, followed by 7.1.1 and 7.1.2 within a day, after two years without a release: it is taken once it is 7 days old, like every other bump."
