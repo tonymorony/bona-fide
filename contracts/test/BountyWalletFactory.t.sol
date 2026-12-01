@@ -111,4 +111,40 @@ contract BountyWalletFactoryTest is BountyFixture {
         vm.expectRevert();
         new BountyWallet();
     }
+
+    /// F-08 (open): `create` leaves its arguments in the factory's transient parameters for the rest of the
+    /// transaction. Only a wallet's constructor acts on them, and every `create` overwrites them first. A Foundry
+    /// test is one transaction.
+    function test_F08_parametersOutliveCreateWithinTheTransaction() public {
+        bytes32 otherRepo = keccak256("github:tonymorony/other");
+        _create(maintainer, otherRepo);
+
+        (bytes32 repoId, address owner, uint256 perPayout, uint256 periodLimit, uint32 periodLength) =
+            factory.parameters();
+
+        assertEq(repoId, otherRepo);
+        assertEq(owner, maintainer);
+        assertEq(perPayout, PER_PAYOUT);
+        assertEq(periodLimit, PERIOD_LIMIT);
+        assertEq(periodLength, PERIOD);
+    }
+
+    /// F-08: two wallets created in one transaction each get their own parameters, not the ones left behind.
+    function test_F08_twoCreatesInOneTransactionEachGetTheirOwnParameters() public {
+        address other = makeAddr("otherMaintainer");
+        bytes32 otherRepo = keccak256("github:tonymorony/other");
+        vm.prank(maintainer);
+        BountyWallet a = factory.create(otherRepo, 1e6, 2e6, 1 hours);
+        vm.prank(other);
+        BountyWallet b = factory.create(REPO, 3e6, 4e6, 2 hours);
+
+        assertEq(a.owner(), maintainer);
+        assertEq(a.repoId(), otherRepo);
+        assertEq(a.perPayoutLimit(), 1e6);
+        assertEq(a.periodLength(), 1 hours);
+        assertEq(b.owner(), other);
+        assertEq(b.repoId(), REPO);
+        assertEq(b.periodLimit(), 4e6);
+        assertEq(b.periodLength(), 2 hours);
+    }
 }

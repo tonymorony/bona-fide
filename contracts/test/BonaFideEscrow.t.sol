@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {stdError} from "forge-std/Test.sol";
 import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {BonaFideEscrow} from "../src/BonaFideEscrow.sol";
@@ -985,5 +986,120 @@ contract BonaFideEscrowTest is EscrowFixture {
         assertEq(uint8(seen.status), uint8(BonaFideEscrow.Status.Active));
         assertEq(seen.depositor, contributor);
         assertEq(seen.serial, 3);
+    }
+
+    // Security review findings, numbered as in OLYMPIX_SUBMISSION.md.
+
+    /// F-01 (open): anyone can take a PR's or issue's key first, and the Contributor's own Deposit then reverts
+    /// until the Keeper refunds the squatter, who can take the key again at once.
+    function test_F01_anyoneCanTakeAKeyBeforeItsContributor() public {
+        _activate(maintainer, 5000, 14 days, 2e6);
+        address squatter = _funded("squatter");
+        bytes32 key = escrow.keyOf(REPO, BonaFideEscrow.Kind.PullRequest, 7);
+
+        vm.prank(squatter);
+        escrow.deposit(REPO, BonaFideEscrow.Kind.PullRequest, 7);
+        vm.prank(contributor);
+        vm.expectRevert(BonaFideEscrow.DepositAlreadyActive.selector);
+        escrow.deposit(REPO, BonaFideEscrow.Kind.PullRequest, 7);
+
+        vm.prank(keeper);
+        escrow.refund(key);
+        vm.prank(squatter);
+        escrow.deposit(REPO, BonaFideEscrow.Kind.PullRequest, 7);
+
+        assertEq(escrow.depositOf(key).depositor, squatter);
+        assertEq(usdc.balanceOf(contributor), 100e6);
+    }
+
+    /// F-05 (accepted): a Depositor who can't receive USDC blocks both the Forfeit and the Refund, and the key.
+    function test_F05_aDepositorWhoCannotReceiveBlocksForfeitAndRefund() public {
+        bytes32 key = _depositPR7();
+        bytes memory signature = _signForfeit(maintainerPk, key, 1, block.timestamp);
+        vm.mockCallRevert(address(usdc), abi.encodeCall(usdc.transfer, (contributor, 1e6)), "Blacklistable");
+        vm.mockCallRevert(address(usdc), abi.encodeCall(usdc.transfer, (contributor, 2e6)), "Blacklistable");
+
+        vm.expectRevert();
+        escrow.forfeit(key, block.timestamp, signature);
+        vm.prank(keeper);
+        vm.expectRevert();
+        escrow.refund(key);
+
+        assertEq(uint8(escrow.depositOf(key).status), uint8(BonaFideEscrow.Status.Active));
+        assertEq(usdc.balanceOf(address(escrow)), 2e6);
+    }
+
+    /// F-06 (fixed): a Forfeit with a share of zero sends the sink nothing, so it resolves even when the sink can't
+    /// receive USDC.
+    function test_F06_zeroShareForfeitDoesNotNeedTheSink() public {
+        _activate(maintainer, 0, 14 days, 2e6);
+        vm.prank(contributor);
+        escrow.deposit(REPO, BonaFideEscrow.Kind.PullRequest, 7);
+        bytes32 key = escrow.keyOf(REPO, BonaFideEscrow.Kind.PullRequest, 7);
+        bytes memory signature = _signForfeit(maintainerPk, key, 1, block.timestamp);
+        vm.mockCallRevert(address(usdc), abi.encodeCall(usdc.transfer, (FORFEIT_SINK, 0)), "Blacklistable");
+
+        vm.expectEmit(address(escrow));
+        emit BonaFideEscrow.Forfeited(key, 1, 0, 2e6);
+        escrow.forfeit(key, block.timestamp, signature);
+
+        assertEq(uint8(escrow.depositOf(key).status), uint8(BonaFideEscrow.Status.Forfeited));
+        assertEq(usdc.balanceOf(contributor), 100e6);
+        assertEq(usdc.balanceOf(FORFEIT_SINK), 0);
+    }
+
+    /// F-06: a share above zero still reaches the sink, and still needs it.
+    function test_F06_nonZeroShareStillGoesToTheSink() public {
+        bytes32 key = _depositPR7();
+        bytes memory signature = _signForfeit(maintainerPk, key, 1, block.timestamp);
+
+        vm.expectCall(address(usdc), abi.encodeCall(usdc.transfer, (FORFEIT_SINK, 1e6)), 1);
+        escrow.forfeit(key, block.timestamp, signature);
+
+        assertEq(usdc.balanceOf(FORFEIT_SINK), 1e6);
+    }
+
+    /// F-07 (open): a pending Binding never expires, and the Keeper can only replace it, not withdraw it.
+    function test_F07_aPendingBindingCanBeActivatedYearsLater() public {
+        vm.prank(keeper);
+        escrow.proposeRepo(REPO, maintainer, 5000, 14 days, 2e6);
+
+        vm.warp(START + 3650 days);
+        vm.prank(makeAddr("anyone"));
+        escrow.activateRepo(REPO);
+
+        assertEq(escrow.activeConfig(REPO).maintainer, maintainer);
+    }
+
+    /// F-10 (open): the constructor takes any `bindingDelay` of an hour or more. With one near the top of uint64
+    /// every proposal overflows, and the escrow can never take a Deposit.
+    function test_F10_aHugeBindingDelayLeavesAnEscrowThatCannotBindARepo() public {
+        BonaFideEscrow e = new BonaFideEscrow(usdc, keeper, FORFEIT_SINK, type(uint64).max, MAX_AMOUNT);
+
+        vm.prank(keeper);
+        vm.expectRevert(stdError.arithmeticError);
+        e.proposeRepo(REPO, maintainer, 5000, 14 days, 2e6);
+    }
+
+    /// F-15 (open): an EIP-3009 authorization names the amount only. Submitted after a Binding change that keeps
+    /// the amount, it makes a Deposit under the new Maintainer, forfeit share and Timeout.
+    function test_F15_anAuthorizationSignedUnderOneBindingDepositsUnderTheNext() public {
+        _activate(maintainer, 0, 1 days, 2e6);
+        (address agent, uint256 agentPk) = _signer("agent");
+        bytes32 key = escrow.keyOf(REPO, BonaFideEscrow.Kind.PullRequest, 7);
+        uint256 validBefore = block.timestamp + 30 days;
+        bytes memory signature = _signReceive(agentPk, agent, 2e6, 0, validBefore, _nonce(key, SALT));
+
+        address newMaintainer = makeAddr("newMaintainer");
+        _activate(newMaintainer, 5000, 60 days, 2e6);
+        escrow.depositWithAuthorization(
+            REPO, BonaFideEscrow.Kind.PullRequest, 7, agent, 0, validBefore, SALT, signature
+        );
+
+        BonaFideEscrow.Deposit memory d = escrow.depositOf(key);
+        assertEq(d.depositor, agent);
+        assertEq(d.maintainer, newMaintainer);
+        assertEq(d.forfeitBps, 5000);
+        assertEq(d.deadline, block.timestamp + 60 days);
     }
 }
