@@ -98,10 +98,8 @@ came with its configuration, and each place where a rule is wrong about this cod
 | `vitest/no-conditional-expect` | `web/test/bona-fide-yml.test.ts` | Each case expects what the App's parser decided |
 | shellcheck `SC2016` | `deploy/deploy.sh` | The server's shell expands the variable, not the local one |
 
-**OSV: one ignore, until 2026-12-08.** `GHSA-ghv9-86vm-4v8m` in [`osv-scanner.toml`](../../osv-scanner.toml):
-cross-spawn 7.0.6 injects commands only when it spawns a batch file on Windows. ESLint and the agent's test MCP
-client are all that reach it here, on Linux and macOS, and nothing that ships imports it. Its fix, 7.1.0, is
-younger than the 7 days a bump waits: take it and delete the entry once it is old enough.
+**OSV: none.** `osv-scanner.toml` holds no `[[IgnoredVulns]]` entry; the last one, `GHSA-ghv9-86vm-4v8m`, went
+when cross-spawn 7.1.2 was taken.
 
 **Nothing else.** No gitleaks allowlists (the whole history scans clean), no zizmor ignores and no ignored
 submodule advisories.
