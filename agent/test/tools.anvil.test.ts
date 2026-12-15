@@ -392,3 +392,15 @@ test("when a relayed transaction isn't mined in time, submit_signed_deposit says
   expect(textOf(result)).toContain("get_deposit_rules");
   await mcp.close();
 });
+
+test("get_deposit_rules doesn't show a pending Binding that nobody activated within its week", async () => {
+  await chain.propose("octo/expired", 2_000_000n);
+  await chain.increaseTime(86_400 + 8 * 86_400);
+  const mcp = await server();
+
+  const result = await mcp.call("get_deposit_rules", { repo: "octo/expired", kind: "pr", number: 1 });
+
+  expect(result.structuredContent).toMatchObject({ binding: null, pendingBinding: null });
+  expect(textOf(result)).not.toContain("takes effect");
+  await mcp.close();
+});

@@ -1,6 +1,8 @@
 import { repoIdOf } from "@bona-fide/sdk";
 import { createTestClient, createWalletClient, http, type Address } from "viem";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { inactiveText } from "../src/copy.ts";
+import { createEscrowChain } from "../src/escrow.ts";
 import { createBindingActivator } from "../src/keeper/activator.ts";
 import { POLLING_INTERVAL, type Anvil } from "./support/anvil.ts";
 import { keeperHarness, signBinding, startKeeperAnvil } from "./support/keeper.ts";
@@ -183,4 +185,27 @@ test("a Binding is still activated on the last second of its week", async () => 
   await activator.tick();
 
   expect(await activeMaintainer(repo)).toBe(anvil.maintainer);
+}, 30_000);
+
+test("a Binding that expired unactivated is no pending Binding, and its check says a new proof is needed", async () => {
+  const repo = "octo/activate-dead";
+  const { escrow } = await propose(repo);
+  await wait(anvil.bindingDelay + 10n * 86_400n);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    await createBindingActivator({ escrow, fromBlock: anvil.deployBlock }).tick();
+  } finally {
+    log.mockRestore();
+  }
+  const chain = createEscrowChain({ client: anvil.client, escrow: anvil.escrow, fromBlock: anvil.deployBlock });
+
+  const binding = await chain.bindingOf(repoIdOf(repo));
+  const text = inactiveText("pr", binding.pending, await anvil.now(), "https://setup.example/", binding.expired);
+
+  expect(binding.pending).toBeNull();
+  expect(binding.expired).toBeDefined();
+  expect((await chain.bindingOf(repoIdOf(repo), { includeExpired: true })).pending).not.toBeNull();
+  expect(text.title).toBe("No Deposit needed: not set up here yet");
+  expect(text.title).not.toMatch(/starts/);
+  expect(text.summary).toMatch(/expired[\s\S]*sign a new proof/);
 }, 30_000);

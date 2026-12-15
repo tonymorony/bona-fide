@@ -1,5 +1,6 @@
 import {
   authorizationNonce,
+  BINDING_EXPIRY_SECONDS,
   DEPOSIT_STATUSES,
   escrowV2Abi,
   keyOf,
@@ -199,13 +200,16 @@ export function createDeposits({
     const repoId = repoIdOf(target.repo);
     const key = keyOf(repoId, target.kind, target.number);
     const read = { address: escrow, abi: escrowV2Abi } as const;
-    const [chainId, usdc, active, [pending, effectiveAt], deposit] = await Promise.all([
+    const [chainId, usdc, active, [pending, effectiveAt], deposit, latest] = await Promise.all([
       client.getChainId(),
       client.readContract({ ...read, functionName: "usdc" }),
       client.readContract({ ...read, functionName: "activeConfig", args: [repoId] }),
       client.readContract({ ...read, functionName: "pendingConfig", args: [repoId] }),
       client.readContract({ ...read, functionName: "depositOf", args: [key] }),
+      client.getBlock(),
     ]);
+    // A pending Binding nobody activated within a week of taking effect never will be: none is about to start.
+    const expired = latest.timestamp > effectiveAt + BigInt(BINDING_EXPIRY_SECONDS);
     return {
       ...target,
       key,
@@ -223,7 +227,7 @@ export function createDeposits({
               termsHash: termsHash(active.maintainer, active.forfeitBps, active.timeout, active.amount),
             },
       pendingBinding:
-        pending.maintainer === zeroAddress ? null : { ...terms(pending), effectiveAt: isoTime(effectiveAt) },
+        pending.maintainer === zeroAddress || expired ? null : { ...terms(pending), effectiveAt: isoTime(effectiveAt) },
       activeDeposit:
         deposit.status === STATUS_ACTIVE
           ? {

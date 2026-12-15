@@ -219,7 +219,23 @@ export function depositedText(kind: Kind, deposit: Deposit, explorerUrl: string)
 
 // Only a PR or issue checked before the repo's first Binding takes effect gets this text, and one
 // opened before then never needs a Deposit.
-export function inactiveText(kind: Kind, pending: PendingBinding | null, now: Date, setupUrl: string): Wording {
+export function inactiveText(
+  kind: Kind,
+  pending: PendingBinding | null,
+  now: Date,
+  setupUrl: string,
+  expired?: PendingBinding,
+): Wording {
+  if (!pending && expired) {
+    return {
+      title: "No Deposit needed: not set up here yet",
+      summary: [
+        `A Binding was proposed for this repo, but nobody activated it within a week of ${utc(expired.effectiveAt)}, so it expired.`,
+        "",
+        `Maintainers: [sign a new proof](${setupUrl}) so the Keeper proposes it again.`,
+      ].join("\n"),
+    };
+  }
   if (!pending) {
     return {
       title: "No Deposit needed: not set up here yet",

@@ -159,7 +159,8 @@ export function createKeeper({
 
   /** Whether the repo's pending Binding, or its active one without a pending one, is `binding`. */
   async function bound(repoId: Hex, binding: Binding): Promise<boolean> {
-    const { active, pending } = await chain.bindingOf(repoId);
+    // An expired one counts: proposing it again is what the Maintainer's proof is for, and costs no more than once.
+    const { active, pending } = await chain.bindingOf(repoId, { includeExpired: true });
     const current = pending ?? active;
     return current !== null && sameBinding(current, binding);
   }

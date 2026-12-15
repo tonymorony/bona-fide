@@ -143,7 +143,7 @@ export function createKeeperEscrow({ client, account, escrow }: KeeperEscrowOpti
   let chainId: Promise<number> | undefined;
 
   async function pendingBinding(repoId: Hex): Promise<{ binding: Binding; effectiveAt: bigint } | null> {
-    const { pending } = await chain.bindingOf(repoId);
+    const { pending } = await chain.bindingOf(repoId, { includeExpired: true });
     if (!pending) return null;
     const { effectiveAt, ...binding } = pending;
     return { binding, effectiveAt: unixSeconds(effectiveAt) };
@@ -217,7 +217,7 @@ export function createKeeperEscrow({ client, account, escrow }: KeeperEscrowOpti
 
     proposeRepo(repoId, binding) {
       return inTurn(async (): Promise<BindingStatus> => {
-        const { active, pending } = await chain.bindingOf(repoId);
+        const { active, pending } = await chain.bindingOf(repoId, { includeExpired: true });
         // A pending Binding nobody activated within its week is dead: proposing it again is how it goes live.
         const live = pending && unixSeconds(pending.effectiveAt) + BigInt(BINDING_EXPIRY_SECONDS) >= (await now());
         if (pending && live && sameBinding(pending, binding)) {

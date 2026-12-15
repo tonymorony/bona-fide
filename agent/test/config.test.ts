@@ -1,6 +1,6 @@
 import { arcMainnet, arcTestnet } from "@bona-fide/sdk";
 import { expect, test } from "vitest";
-import { loadConfig } from "../src/config.ts";
+import { configFromEnv, loadConfig } from "../src/config.ts";
 
 const ESCROW = "0x1111111111111111111111111111111111111111";
 
@@ -15,24 +15,38 @@ test("defaults to Arc testnet and a 5 USDC limit, without a relay", () => {
   });
 });
 
-test("knows the Bounty wallet factory and the explorer of Bona Fide's own escrows", () => {
-  expect(loadConfig({ ESCROW_ADDRESS: arcMainnet.escrow.toLowerCase(), RPC_URL: arcMainnet.rpcUrl })).toMatchObject({
+test("knows the Bounty wallet factory and the explorer of Bona Fide's own escrows, by the chain the RPC reports", () => {
+  expect(loadConfig({ ESCROW_ADDRESS: arcMainnet.escrow.toLowerCase() }, arcMainnet.chainId)).toMatchObject({
     bountyFactory: arcMainnet.bountyFactory,
     explorerUrl: arcMainnet.explorerUrl,
   });
-  expect(loadConfig({ ESCROW_ADDRESS: arcTestnet.escrow })).toMatchObject({
+  expect(loadConfig({ ESCROW_ADDRESS: arcTestnet.escrow }, arcTestnet.chainId)).toMatchObject({
     bountyFactory: null,
     explorerUrl: arcTestnet.explorerUrl,
   });
 });
 
 // V2 has one address on both networks, so the address alone doesn't say which explorer and factory are meant.
-test("an escrow address that both networks share is placed by the RPC, and by no one else", () => {
+test("an escrow on a chain that isn't Arc's, or on none the RPC answered for, gets no factory or explorer", () => {
   expect(arcMainnet.escrow).toBe(arcTestnet.escrow);
-  expect(loadConfig({ ESCROW_ADDRESS: arcMainnet.escrow, RPC_URL: "https://rpc.example" })).toMatchObject({
-    bountyFactory: null,
-    explorerUrl: null,
+  for (const chainId of [1, undefined]) {
+    expect(loadConfig({ ESCROW_ADDRESS: arcMainnet.escrow }, chainId)).toMatchObject({
+      bountyFactory: null,
+      explorerUrl: null,
+    });
+  }
+});
+
+test("a private RPC that serves chain 5042 is Arc mainnet, and one serving an unknown chain is nothing", async () => {
+  const env = { ESCROW_ADDRESS: arcMainnet.escrow, RPC_URL: "https://rpc.internal.example" };
+
+  expect(await configFromEnv(env, async () => 5042)).toMatchObject({
+    bountyFactory: arcMainnet.bountyFactory,
+    explorerUrl: arcMainnet.explorerUrl,
+    rpcUrl: "https://rpc.internal.example",
   });
+  expect(await configFromEnv(env, async () => 31337)).toMatchObject({ bountyFactory: null, explorerUrl: null });
+  expect(await configFromEnv(env, async () => undefined)).toMatchObject({ bountyFactory: null, explorerUrl: null });
 });
 
 test("BOUNTY_FACTORY_ADDRESS names another Bounty wallet factory", () => {
