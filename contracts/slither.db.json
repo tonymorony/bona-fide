@@ -79,5 +79,59 @@
     "description": "BountyWalletFactory.constructor(IERC20,address) (src/BountyWalletFactory.sol#29-34) uses literals with too many digits:\n\t- walletInitCodeHash = keccak256(bytes)(type()(BountyWallet).creationCode) (src/BountyWalletFactory.sol#33)\n",
     "reason": "The 'literal' is `type(BountyWallet).creationCode`, the wallet's compiled bytecode hashed for CREATE2 address prediction, not a number someone typed; there are no digits to miscount. The contract is deployed and immutable, so a change would only reach a future deployment.",
     "review_by": "2027-10-18"
+  },
+  {
+    "id": "2faa6d249f0c842815bd273f81422facdccf9a76d49846915ee8dfbf16986ed1",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "description": "BonaFideEscrowV2.refund(bytes32) (src/BonaFideEscrowV2.sol#297-306) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- ! byKeeper && block.timestamp < d.deadline (src/BonaFideEscrowV2.sol#301)\n",
+    "reason": "The Timeout is 1 to 60 days. Seconds of timestamp drift can at most let a non-Keeper Refund land seconds early, and a Refund pays 100% to the Deposit's own Depositor, the only address it can reach. The contract is immutable once deployed, so a change would only reach a later deployment.",
+    "review_by": "2027-12-14"
+  },
+  {
+    "id": "4513dff32e10865932ad78092e51496cd2892240a0f20dcc11e37b43943f657b",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "description": "BonaFideEscrowV2.activateRepo(bytes32) (src/BonaFideEscrowV2.sol#242-250) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- p.config.maintainer == address(0) (src/BonaFideEscrowV2.sol#244)\n\t- block.timestamp < p.effectiveAt (src/BonaFideEscrowV2.sol#245)\n\t- block.timestamp > uint256(p.effectiveAt) + BINDING_EXPIRY (src/BonaFideEscrowV2.sol#246)\n",
+    "reason": "The Binding delay is at least 1 hour and a pending Binding can be activated for 7 days after it takes effect. A block producer can move block.timestamp by seconds, so it can make a Binding take effect, or expire, seconds early or late, never skip the delay or stretch the 7 days beyond seconds. The `maintainer == address(0)` comparison Slither lists here is not a time comparison. The contract is immutable once deployed, so a change would only reach a later deployment.",
+    "review_by": "2027-12-14"
+  },
+  {
+    "id": "7ca618427766c106fc99e427ea86c54edcc1547a8b9507e940828a705c764d1c",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "description": "BonaFideEscrowV2.deposit(bytes32,BonaFideEscrowV2.Kind,uint64,bytes32) (src/BonaFideEscrowV2.sol#258-262) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- terms != expectedTermsHash (src/BonaFideEscrowV2.sol#260)\n",
+    "reason": "The flagged comparison is `terms != expectedTermsHash`, which checks the active Binding's terms against the hash the Depositor committed to and is not about time. It is the check that reverts with TermsChanged. The contract is immutable once deployed, so a change would only reach a later deployment.",
+    "review_by": "2027-12-14"
+  },
+  {
+    "id": "81ecf7f1b20a7fb0e311d8efb84a8a0f776bbf003003c313fdead5aa902ba91d",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "description": "BonaFideEscrowV2._record(bytes32,BonaFideEscrowV2.Kind,uint64,address) (src/BonaFideEscrowV2.sol#393-407) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- repo.maintainer == address(0) (src/BonaFideEscrowV2.sol#398)\n",
+    "reason": "The flagged comparison is `repo.maintainer == address(0)`, which reads the active Binding and is not about time; block.timestamp is only added to the Timeout (days) to set the deadline, where seconds of drift don't matter. The contract is immutable once deployed, so a change would only reach a later deployment.",
+    "review_by": "2027-12-14"
+  },
+  {
+    "id": "c883e86123da755357fe1871139663a9f116a693fb6ec4ac4342b32e3331673a",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "description": "BonaFideEscrowV2.forfeit(bytes32,uint256,bytes) (src/BonaFideEscrowV2.sol#314-329) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- block.timestamp >= d.deadline (src/BonaFideEscrowV2.sol#317)\n\t- block.timestamp > sigDeadline (src/BonaFideEscrowV2.sol#318)\n",
+    "reason": "A Forfeit still needs the Maintainer's signature for this Deposit's serial and takes at most 50%. Seconds of drift against a deadline measured in days, or against the Maintainer's own sigDeadline, only move by seconds when that signed Forfeit stops being accepted. The contract is immutable once deployed, so a change would only reach a later deployment.",
+    "review_by": "2027-12-14"
+  },
+  {
+    "id": "e777762e6efd20432bbd83a3ffcc8f309dae32e2a3d374fc9762245e50df60d6",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "description": "BonaFideEscrowV2.activeTermsHash(bytes32) (src/BonaFideEscrowV2.sol#368-372) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- repo.maintainer == address(0) (src/BonaFideEscrowV2.sol#370)\n",
+    "reason": "The flagged comparison is `repo.maintainer == address(0)`, which tells whether the repo has an active Binding and is not about time; the view reads no block.timestamp and changes no state. The contract is immutable once deployed, so a change would only reach a later deployment.",
+    "review_by": "2027-12-14"
   }
 ]
