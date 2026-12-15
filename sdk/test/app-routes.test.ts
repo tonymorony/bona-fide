@@ -29,6 +29,7 @@ const deposit: SignedDeposit = {
   validAfter: 0n,
   validBefore: 1_790_000_000n,
   salt: `0x${"11".repeat(32)}`,
+  termsHash: `0x${"44".repeat(32)}`,
   signature: `0x${"22".repeat(65)}`,
 };
 

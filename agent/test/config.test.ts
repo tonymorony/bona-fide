@@ -16,13 +16,22 @@ test("defaults to Arc testnet and a 5 USDC limit, without a relay", () => {
 });
 
 test("knows the Bounty wallet factory and the explorer of Bona Fide's own escrows", () => {
-  expect(loadConfig({ ESCROW_ADDRESS: arcMainnet.escrow.toLowerCase() })).toMatchObject({
+  expect(loadConfig({ ESCROW_ADDRESS: arcMainnet.escrow.toLowerCase(), RPC_URL: arcMainnet.rpcUrl })).toMatchObject({
     bountyFactory: arcMainnet.bountyFactory,
     explorerUrl: arcMainnet.explorerUrl,
   });
   expect(loadConfig({ ESCROW_ADDRESS: arcTestnet.escrow })).toMatchObject({
     bountyFactory: null,
     explorerUrl: arcTestnet.explorerUrl,
+  });
+});
+
+// V2 has one address on both networks, so the address alone doesn't say which explorer and factory are meant.
+test("an escrow address that both networks share is placed by the RPC, and by no one else", () => {
+  expect(arcMainnet.escrow).toBe(arcTestnet.escrow);
+  expect(loadConfig({ ESCROW_ADDRESS: arcMainnet.escrow, RPC_URL: "https://rpc.example" })).toMatchObject({
+    bountyFactory: null,
+    explorerUrl: null,
   });
 });
 

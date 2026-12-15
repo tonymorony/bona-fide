@@ -29,10 +29,13 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   if (factory !== undefined && !isAddress(factory)) {
     throw new Error("BOUNTY_FACTORY_ADDRESS must be an address, such as 0x1234…abcd.");
   }
-  // Bona Fide's own escrows come with their factory and explorer.
-  const deployment = [arcMainnet, arcTestnet].find((known) => isAddressEqual(known.escrow, escrow));
+  const rpcUrl = env.RPC_URL || DEFAULT_RPC_URL;
+  // Bona Fide's own escrows come with their factory and explorer. The escrow has one address on both networks,
+  // so the RPC tells them apart; an RPC that isn't Arc's own leaves the network unknown.
+  const known = [arcMainnet, arcTestnet].filter((candidate) => isAddressEqual(candidate.escrow, escrow));
+  const deployment = known.length === 1 ? known[0] : known.find((candidate) => candidate.rpcUrl === rpcUrl);
   return {
-    rpcUrl: env.RPC_URL || DEFAULT_RPC_URL,
+    rpcUrl,
     escrow: getAddress(escrow),
     maxDeposit: parseUsdc(env.MAX_DEPOSIT_USDC || DEFAULT_MAX_DEPOSIT_USDC),
     appUrl,

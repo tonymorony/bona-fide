@@ -25,8 +25,8 @@ export const NETWORKS = {
     logsRange: 0,
     explorerUrl: "https://explorer.testnet.arc.io",
     usdc: "0x3600000000000000000000000000000000000000",
-    escrow: "0x05283F2c7D94D66669227Cecf75abBbd024771A7",
-    escrowFromBlock: 64_367_399,
+    escrow: "0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4",
+    escrowFromBlock: 77_483_070,
     router: "0xae079DC6536c270d2743c0721cfC41c94E12ca9f",
   },
   mainnet: {
@@ -38,8 +38,8 @@ export const NETWORKS = {
     logsRange: 0,
     explorerUrl: "https://explorer.arc.io",
     usdc: "0x3600000000000000000000000000000000000000",
-    escrow: "0xe2fe798427CFb43134FC37F6EE054c2da818fAc9",
-    escrowFromBlock: 24_583_718,
+    escrow: "0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4",
+    escrowFromBlock: 36_513_514,
     router: "0xe36fe5152C6A54946b15df3fEBDc068AF48581dc",
   },
 };

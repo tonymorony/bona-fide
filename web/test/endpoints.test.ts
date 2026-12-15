@@ -47,6 +47,7 @@ const deposit = depositRelayBody(
     from: WALLET,
     value: 1_000_000n,
     validBefore: 1_790_000_000n,
+    termsHash: `0x${"44".repeat(32)}`,
     salt: `0x${"11".repeat(32)}`,
   },
   `0x${"22".repeat(65)}`,
@@ -70,6 +71,7 @@ test("a Deposit goes to the relay on the page's own origin as JSON, amounts and 
     validAfter: "0",
     validBefore: "1790000000",
     salt: `0x${"11".repeat(32)}`,
+    termsHash: `0x${"44".repeat(32)}`,
     signature: `0x${"22".repeat(65)}`,
   });
 });
@@ -83,6 +85,7 @@ const refusal = (code: RefusalBody["code"], more: Partial<RefusalBody> = {}): Re
 test.each([
   [200, { txHash: TX }, {}, { kind: "deposited", txHash: TX }],
   [409, refusal("amount-changed", { amount: "2500000" }), {}, { kind: "amount-changed", amount: 2_500_000n }],
+  [409, refusal("terms-changed"), {}, { kind: "terms-changed" }],
   [409, refusal("already-deposited", { depositor: WALLET }), {}, { kind: "already-paid", depositor: WALLET }],
   [409, refusal("inactive"), {}, { kind: "conflict", message: "Refused: inactive." }],
   [409, refusal("in-flight"), {}, { kind: "conflict" }],

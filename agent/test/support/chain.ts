@@ -66,7 +66,7 @@ export async function startChain() {
 
   const [deployer, keeper, maintainer, stranger] = await wallet.getAddresses();
   const usdcArtifact = artifact("MockUSDC");
-  const escrowArtifact = artifact("BonaFideEscrow");
+  const escrowArtifact = artifact("BonaFideEscrowV2");
   const factoryArtifact = artifact("BountyWalletFactory");
   const walletArtifact = artifact("BountyWallet");
 
@@ -91,8 +91,14 @@ export async function startChain() {
 
   const bountyFactory = await deploy(factoryArtifact.abi, factoryArtifact.bytecode, [usdc, keeper]);
 
-  async function propose(repo: string, amount: bigint, by: Address = keeper!) {
-    await send(keeper!, escrow, escrowArtifact.abi, "proposeRepo", [repoIdOf(repo), by, 5000, 7 * 86_400, amount]);
+  async function propose(repo: string, amount: bigint, by: Address = keeper!, forfeitBps = 5000) {
+    await send(keeper!, escrow, escrowArtifact.abi, "proposeRepo", [
+      repoIdOf(repo),
+      by,
+      forfeitBps,
+      7 * 86_400,
+      amount,
+    ]);
   }
 
   async function depositOf(key: Hex) {
@@ -122,8 +128,8 @@ export async function startChain() {
     propose,
 
     /** Binds the repo with `amount` (default 1 USDC), 50% and 7 days, and waits out the binding delay. */
-    async bind(repo: string, amount = 1_000_000n, by: Address = keeper!) {
-      await propose(repo, amount, by);
+    async bind(repo: string, amount = 1_000_000n, by: Address = keeper!, forfeitBps = 5000) {
+      await propose(repo, amount, by, forfeitBps);
       await test.increaseTime({ seconds: BINDING_DELAY });
       await test.mine({ blocks: 1 });
       await send(keeper!, escrow, escrowArtifact.abi, "activateRepo", [repoIdOf(repo)]);
@@ -229,7 +235,7 @@ export async function startChain() {
           address: escrow,
           abi: escrowArtifact.abi,
           functionName: "deposit",
-          args: [repoIdOf(repo), KIND_CODES[kind], BigInt(number)],
+          args: [repoIdOf(repo), KIND_CODES[kind], BigInt(number), await this.activeTermsHash(repo)],
         }),
       });
     },
@@ -263,12 +269,22 @@ export async function startChain() {
     },
 
     /** The escrow's own authorizationNonce, as a reference for the nonce the tools sign. */
-    authorizationNonce(key: Hex, salt: Hex): Promise<Hex> {
+    authorizationNonce(key: Hex, termsHash: Hex, salt: Hex): Promise<Hex> {
       return client.readContract({
         address: escrow,
         abi: escrowArtifact.abi,
         functionName: "authorizationNonce",
-        args: [key, salt],
+        args: [key, termsHash, salt],
+      }) as Promise<Hex>;
+    },
+
+    /** The escrow's own hash of the repo's active terms, as a reference for the hash the tools sign under. */
+    activeTermsHash(repo: string): Promise<Hex> {
+      return client.readContract({
+        address: escrow,
+        abi: escrowArtifact.abi,
+        functionName: "activeTermsHash",
+        args: [repoIdOf(repo)],
       }) as Promise<Hex>;
     },
 

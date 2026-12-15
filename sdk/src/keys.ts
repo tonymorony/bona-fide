@@ -1,4 +1,4 @@
-import { encodeAbiParameters, keccak256, stringToBytes, type Hex } from "viem";
+import { encodeAbiParameters, keccak256, stringToBytes, type Address, type Hex } from "viem";
 
 /** The escrow's Kind enum in order: a kind's index is its code on-chain. */
 export const KINDS = ["pr", "issue"] as const;
@@ -27,10 +27,30 @@ export function keyOf(repoId: Hex, kind: Kind, number: number): Hex {
 }
 
 /**
- * The EIP-3009 nonce that ties a signed authorization to one Deposit key, as the escrow's
- * authorizationNonce computes it. Compute it locally, so a wrong RPC answer can't point a signature
- * at another PR or issue.
+ * The hash a Deposit commits to for a Binding's terms, as the escrow's termsHash computes it. Compute
+ * it from the terms the Contributor was shown, never from an RPC's activeTermsHash: a Deposit made
+ * under the hash an RPC invented would commit the Contributor to terms they never saw.
+ *
+ * `forfeitBps` is basis points, `timeout` seconds and `amount` USDC base units.
  */
-export function authorizationNonce(key: Hex, salt: Hex): Hex {
-  return keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "bytes32" }], [key, salt]));
+export function termsHash(maintainer: Address, forfeitBps: number, timeout: number, amount: bigint): Hex {
+  return keccak256(
+    encodeAbiParameters(
+      [{ type: "address" }, { type: "uint16" }, { type: "uint32" }, { type: "uint256" }],
+      [maintainer, forfeitBps, timeout, amount],
+    ),
+  );
+}
+
+/**
+ * The EIP-3009 nonce that ties a signed authorization to one Deposit key and to the terms it was signed
+ * under, as the escrow's authorizationNonce computes it. If the Binding's terms change before the
+ * authorization is used, the escrow computes another nonce and USDC rejects the signature. Compute it
+ * locally, from the `termsHash` of the Binding the Contributor was shown, so a wrong RPC answer can't
+ * point a signature at another PR or issue, or at terms nobody agreed to.
+ */
+export function authorizationNonce(key: Hex, termsHash: Hex, salt: Hex): Hex {
+  return keccak256(
+    encodeAbiParameters([{ type: "bytes32" }, { type: "bytes32" }, { type: "bytes32" }], [key, termsHash, salt]),
+  );
 }

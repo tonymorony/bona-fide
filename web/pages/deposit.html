@@ -210,6 +210,13 @@
                 <p>This repo's terms changed before your signature was sent, so nothing was paid. Sign again to pay the new amount.</p>
               </div>
             </div>
+            <div class="alert warn" data-if="terms-changed">
+              <svg class="icon md"><use href="#i-info"></use></svg>
+              <div>
+                <strong>This repo's terms changed</strong>
+                <p>They changed after you opened this page, so nothing was paid. This page now shows the new terms. Review them, then sign again.</p>
+              </div>
+            </div>
             <button class="btn primary block" type="button" data-action="sign"><span>Sign and deposit <span data-text="amount"></span></span></button>
             <p class="inline-note" data-text="ready-note" data-if="ready-note" role="status"></p>
             <p class="link-row"><button class="link-button" type="button" data-action="two-step">Pay with two transactions instead</button></p>

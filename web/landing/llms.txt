@@ -25,7 +25,7 @@ Repos ask for a Deposit with a GitHub App and a `.github/bona-fide.yml` file. An
 
 ## On Arc mainnet (chain 5042)
 
-- Escrow: `0xe2fe798427CFb43134FC37F6EE054c2da818fAc9`
+- Escrow: `0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4`
 - Forfeit router: `0xe36fe5152C6A54946b15df3fEBDc068AF48581dc`
 - Bounty wallet factory: `0xEda45D2931B1A36D5920edefA621Ff5533c98C42`
 - USDC: `0x3600000000000000000000000000000000000000`

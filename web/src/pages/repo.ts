@@ -1,4 +1,4 @@
-import { escrowAbi, repoIdOf, routerAbi, type BountyWalletState } from "@bona-fide/sdk";
+import { escrowV2Abi, repoIdOf, routerAbi, type BountyWalletState } from "@bona-fide/sdk";
 import { parseEventLogs, type Hex } from "viem";
 import { createBountyReader, hasBounties, type BountyRow } from "../bounty.ts";
 import type { RepoTerms, Terms } from "../chain.ts";
@@ -381,7 +381,7 @@ async function refundRow(key: Hex): Promise<void> {
   actionNote = "";
   if (!(await readyWallet(session, (note) => ((actionNote = note), paint())))) return;
   const account = session.account!;
-  const call = { address: network.escrow, abi: escrowAbi, functionName: "refund", args: [key] } as const;
+  const call = { address: network.escrow, abi: escrowV2Abi, functionName: "refund", args: [key] } as const;
   busy.add(`refund:${key}`);
   paint();
   try {

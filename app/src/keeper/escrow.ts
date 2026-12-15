@@ -1,4 +1,10 @@
-import { DEPOSIT_STATUSES, escrowAbi, isValidSignatureNow, type DepositStatus } from "@bona-fide/sdk";
+import {
+  BINDING_EXPIRY_SECONDS,
+  DEPOSIT_STATUSES,
+  escrowV2Abi,
+  isValidSignatureNow,
+  type DepositStatus,
+} from "@bona-fide/sdk";
 import {
   BaseError,
   ContractFunctionRevertedError,
@@ -17,7 +23,7 @@ import { createEscrowChain } from "../escrow.ts";
 import type { Binding } from "../ports.ts";
 
 /** One of the escrow's custom errors, such as "DepositNotActive". */
-export type EscrowError = Extract<(typeof escrowAbi)[number], { type: "error" }>["name"];
+export type EscrowError = Extract<(typeof escrowV2Abi)[number], { type: "error" }>["name"];
 
 /** A transaction that passed simulation but reverted on-chain, which costs its gas. */
 export class TransactionReverted extends Error {
@@ -39,11 +45,11 @@ export class EscrowRejection extends Error {
   }
 }
 
-const REPO_PROPOSED = getAbiItem({ abi: escrowAbi, name: "RepoProposed" });
+const REPO_PROPOSED = getAbiItem({ abi: escrowV2Abi, name: "RepoProposed" });
 const DEPOSIT_CHANGES = [
-  getAbiItem({ abi: escrowAbi, name: "Deposited" }),
-  getAbiItem({ abi: escrowAbi, name: "Refunded" }),
-  getAbiItem({ abi: escrowAbi, name: "Forfeited" }),
+  getAbiItem({ abi: escrowV2Abi, name: "Deposited" }),
+  getAbiItem({ abi: escrowV2Abi, name: "Refunded" }),
+  getAbiItem({ abi: escrowV2Abi, name: "Forfeited" }),
 ];
 
 export interface EscrowDeposit {
@@ -144,11 +150,15 @@ export function createKeeperEscrow({ client, account, escrow }: KeeperEscrowOpti
   }
 
   async function depositOf(key: Hex): Promise<EscrowDeposit> {
-    const d = await client.readContract({ address: escrow, abi: escrowAbi, functionName: "depositOf", args: [key] });
+    const d = await client.readContract({ address: escrow, abi: escrowV2Abi, functionName: "depositOf", args: [key] });
     return { ...d, status: DEPOSIT_STATUSES[d.status] ?? "none" };
   }
 
   const sent = (request: WriteContractParameters) => sendAndWait(client, request);
+
+  async function now(): Promise<bigint> {
+    return (await client.getBlock({ blockTag: "latest" })).timestamp;
+  }
 
   return {
     address: escrow,
@@ -158,9 +168,7 @@ export function createKeeperEscrow({ client, account, escrow }: KeeperEscrowOpti
       return chainId;
     },
 
-    async now() {
-      return (await client.getBlock({ blockTag: "latest" })).timestamp;
-    },
+    now,
 
     isValidSignature(signer, digest, signature) {
       return isValidSignatureNow(client, signer, digest, signature);
@@ -174,7 +182,13 @@ export function createKeeperEscrow({ client, account, escrow }: KeeperEscrowOpti
         if (deposit.status !== "active" || (serial !== undefined && deposit.serial !== serial)) return null;
         try {
           const { request } = await rejecting(
-            client.simulateContract({ account, address: escrow, abi: escrowAbi, functionName: "refund", args: [key] }),
+            client.simulateContract({
+              account,
+              address: escrow,
+              abi: escrowV2Abi,
+              functionName: "refund",
+              args: [key],
+            }),
           );
           return (await sent(request)).transactionHash;
         } catch (error) {
@@ -190,7 +204,7 @@ export function createKeeperEscrow({ client, account, escrow }: KeeperEscrowOpti
           client.simulateContract({
             account,
             address: escrow,
-            abi: escrowAbi,
+            abi: escrowV2Abi,
             functionName: "forfeit",
             args: [key, sigDeadline, signature],
           }),
@@ -204,7 +218,9 @@ export function createKeeperEscrow({ client, account, escrow }: KeeperEscrowOpti
     proposeRepo(repoId, binding) {
       return inTurn(async (): Promise<BindingStatus> => {
         const { active, pending } = await chain.bindingOf(repoId);
-        if (pending && sameBinding(pending, binding)) {
+        // A pending Binding nobody activated within its week is dead: proposing it again is how it goes live.
+        const live = pending && unixSeconds(pending.effectiveAt) + BigInt(BINDING_EXPIRY_SECONDS) >= (await now());
+        if (pending && live && sameBinding(pending, binding)) {
           return { status: "pending", effectiveAt: unixSeconds(pending.effectiveAt) };
         }
         if (!pending && active && sameBinding(active, binding)) return { status: "active" };
@@ -213,13 +229,13 @@ export function createKeeperEscrow({ client, account, escrow }: KeeperEscrowOpti
           client.simulateContract({
             account,
             address: escrow,
-            abi: escrowAbi,
+            abi: escrowV2Abi,
             functionName: "proposeRepo",
             args: [repoId, maintainer, forfeitBps, timeoutSeconds, amount],
           }),
         );
         const receipt = await sent(request);
-        const [proposed] = parseEventLogs({ abi: escrowAbi, eventName: "RepoProposed", logs: receipt.logs });
+        const [proposed] = parseEventLogs({ abi: escrowV2Abi, eventName: "RepoProposed", logs: receipt.logs });
         if (!proposed) throw new Error(`No RepoProposed event in ${receipt.transactionHash}.`);
         return { status: "proposed", txHash: receipt.transactionHash, effectiveAt: proposed.args.effectiveAt };
       });
@@ -256,7 +272,7 @@ export function createKeeperEscrow({ client, account, escrow }: KeeperEscrowOpti
           client.simulateContract({
             account,
             address: escrow,
-            abi: escrowAbi,
+            abi: escrowV2Abi,
             functionName: "activateRepo",
             args: [repoId],
           }),
@@ -304,7 +320,7 @@ export async function sendAndWait(client: PublicClient, request: WriteContractPa
 }
 
 function isEscrowError(name: string | undefined): name is EscrowError {
-  return escrowAbi.some((item) => item.type === "error" && item.name === name);
+  return escrowV2Abi.some((item) => item.type === "error" && item.name === name);
 }
 
 // The Keeper sends one transaction at a time, whether to the escrow or to a Bounty wallet: its

@@ -1,4 +1,4 @@
-import { escrowAbi, forfeitVerdict, keyOf, repoIdOf } from "@bona-fide/sdk";
+import { escrowV2Abi, forfeitVerdict, keyOf, repoIdOf } from "@bona-fide/sdk";
 import { parseEventLogs, type Hex } from "viem";
 import type { DepositState } from "../chain.ts";
 import { forfeitBody, sendVerdict } from "../endpoints.ts";
@@ -199,7 +199,7 @@ async function sign(): Promise<void> {
     case "forfeited": {
       txHash = outcome.txHash;
       const receipt = await client.getTransactionReceipt({ hash: outcome.txHash }).catch(() => null);
-      const [event] = receipt ? parseEventLogs({ abi: escrowAbi, logs: receipt.logs, eventName: "Forfeited" }) : [];
+      const [event] = receipt ? parseEventLogs({ abi: escrowV2Abi, logs: receipt.logs, eventName: "Forfeited" }) : [];
       if (event) result = { forfeited: event.args.forfeited, refunded: event.args.refunded };
       phase = "done";
       return paint();
@@ -256,7 +256,7 @@ async function refund(): Promise<void> {
   if (!key || !deposit || busy.has("refund")) return;
   if (!(await readyWallet(session, (text) => ((note = text), paint())))) return;
   const account = session.account!;
-  const call = { address: network.escrow, abi: escrowAbi, functionName: "refund", args: [key] } as const;
+  const call = { address: network.escrow, abi: escrowV2Abi, functionName: "refund", args: [key] } as const;
   busy.add("refund");
   note = "";
   paint();

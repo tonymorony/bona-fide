@@ -1,12 +1,13 @@
 import {
   authorizationNonce,
   DEPOSIT_STATUSES,
-  escrowAbi,
+  escrowV2Abi,
   keyOf,
   kindCode,
   refusalIn,
   relayDepositRoute,
   repoIdOf,
+  termsHash,
   USDC_DECIMALS,
   usdcAbi,
   type AppRefusal,
@@ -64,7 +65,8 @@ export interface DepositRules extends Target {
   chainId: number;
   escrow: Address;
   usdc: Address;
-  binding: (Terms & { maintainer: Address }) | null;
+  /** The active Binding. Its `termsHash` is what a Deposit commits to. */
+  binding: (Terms & { maintainer: Address; termsHash: Hex }) | null;
   pendingBinding: (Terms & { effectiveAt: string }) | null;
   activeDeposit: { depositor: Address; amount: string; amountUsdc: string; deadline: string } | null;
   /** MAX_DEPOSIT_USDC: the most the tools will prepare or submit for one Deposit. */
@@ -196,7 +198,7 @@ export function createDeposits({
   async function rules(target: Target): Promise<DepositRules> {
     const repoId = repoIdOf(target.repo);
     const key = keyOf(repoId, target.kind, target.number);
-    const read = { address: escrow, abi: escrowAbi } as const;
+    const read = { address: escrow, abi: escrowV2Abi } as const;
     const [chainId, usdc, active, [pending, effectiveAt], deposit] = await Promise.all([
       client.getChainId(),
       client.readContract({ ...read, functionName: "usdc" }),
@@ -211,7 +213,15 @@ export function createDeposits({
       chainId,
       escrow,
       usdc,
-      binding: active.maintainer === zeroAddress ? null : { ...terms(active), maintainer: active.maintainer },
+      binding:
+        active.maintainer === zeroAddress
+          ? null
+          : {
+              ...terms(active),
+              maintainer: active.maintainer,
+              // Hashed here, from the terms this answer shows, not read from the escrow's activeTermsHash.
+              termsHash: termsHash(active.maintainer, active.forfeitBps, active.timeout, active.amount),
+            },
       pendingBinding:
         pending.maintainer === zeroAddress ? null : { ...terms(pending), effectiveAt: isoTime(effectiveAt) },
       activeDeposit:
@@ -251,7 +261,7 @@ export function createDeposits({
   async function prepareSigned(target: Target, from: Address): Promise<SignedDepositPlan> {
     const current = await depositable(target);
     const salt = toHex(crypto.getRandomValues(new Uint8Array(32)));
-    const nonce = authorizationNonce(current.key, salt);
+    const nonce = authorizationNonce(current.key, current.binding.termsHash, salt);
     const validBefore = (await client.getBlock()).timestamp + SIGNATURE_WINDOW_SECONDS;
     const payer = getAddress(from);
     const typedData: SignedDepositPlan["typedData"] = {
@@ -280,6 +290,7 @@ export function createDeposits({
         validAfter: "0",
         validBefore: validBefore.toString(),
         salt,
+        termsHash: current.binding.termsHash,
       },
       amountUsdc: current.binding.amountUsdc,
       expiresAt: isoTime(validBefore),
@@ -292,7 +303,12 @@ export function createDeposits({
     const amount = BigInt(current.binding.amount);
     const chain = circleChain(current.chainId);
     const approveArgs = [escrow, amount] as const;
-    const depositArgs = [current.repoId, kindCode(target.kind), BigInt(target.number)] as const;
+    const depositArgs = [
+      current.repoId,
+      kindCode(target.kind),
+      BigInt(target.number),
+      current.binding.termsHash,
+    ] as const;
     return {
       from: payer,
       steps: [
@@ -307,9 +323,9 @@ export function createDeposits({
         {
           description: `Make the Deposit for ${itemName(target)} in ${target.repo}.`,
           to: escrow,
-          data: encodeFunctionData({ abi: escrowAbi, functionName: "deposit", args: depositArgs }),
+          data: encodeFunctionData({ abi: escrowV2Abi, functionName: "deposit", args: depositArgs }),
           circleCommand: chain
-            ? executeCommand("deposit(bytes32,uint8,uint64)", depositArgs.map(String), escrow, payer, chain)
+            ? executeCommand("deposit(bytes32,uint8,uint64,bytes32)", depositArgs.map(String), escrow, payer, chain)
             : null,
         },
       ],
@@ -367,7 +383,7 @@ export function createDeposits({
           `Transaction ${txHash} isn't confirmed yet. Call get_deposit_rules in a minute to see whether the Deposit landed.`,
         );
       });
-    const made = parseEventLogs({ abi: escrowAbi, logs: receipt.logs, eventName: "Deposited" }).find(
+    const made = parseEventLogs({ abi: escrowV2Abi, logs: receipt.logs, eventName: "Deposited" }).find(
       (log) =>
         isAddressEqual(log.address, escrow) && log.args.key === key && isAddressEqual(log.args.depositor, fields.from),
     );
@@ -391,7 +407,7 @@ export function createDeposits({
   async function status(target: Target): Promise<DepositState> {
     const key = keyOf(repoIdOf(target.repo), target.kind, target.number);
     const [deposit, block] = await Promise.all([
-      client.readContract({ address: escrow, abi: escrowAbi, functionName: "depositOf", args: [key] }),
+      client.readContract({ address: escrow, abi: escrowV2Abi, functionName: "depositOf", args: [key] }),
       client.getBlock(),
     ]);
     const state = DEPOSIT_STATUSES[deposit.status] ?? "none";
@@ -457,7 +473,7 @@ export function createDeposits({
       step: {
         description: `Refund the Deposit for ${item}: ${deposit.amountUsdc} USDC goes back to ${deposit.depositor}.`,
         to: escrow,
-        data: encodeFunctionData({ abi: escrowAbi, functionName: "refund", args: [current.key] }),
+        data: encodeFunctionData({ abi: escrowV2Abi, functionName: "refund", args: [current.key] }),
         circleCommand: chain ? executeCommand("refund(bytes32)", [current.key], escrow, sender, chain) : null,
       },
     };
@@ -472,6 +488,9 @@ function relayRefusal(status: number, { code, error, txHash }: AppRefusal): stri
   }
   const said = error || `The Bona Fide App answered ${status}.`;
   if (code === "amount-changed") return `${said} Call prepare_signed_deposit again and sign the new typed data.`;
+  if (code === "terms-changed") {
+    return `${said} Call get_deposit_rules to read the new terms, then prepare_signed_deposit again and sign the new typed data.`;
+  }
   if (txHash) return `${said} Transaction: ${txHash}.`;
   return said;
 }

@@ -15,7 +15,7 @@ const request: DepositRequest = {
 };
 
 const LINE =
-  '<!-- bona-fide:deposit-request {"v":1,"chainId":5042,"escrow":"0xe2fe798427CFb43134FC37F6EE054c2da818fAc9",' +
+  '<!-- bona-fide:deposit-request {"v":1,"chainId":5042,"escrow":"0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4",' +
   '"repo":"acme/widgets","kind":"pr","number":128,"amount":"1000000",' +
   '"depositUrl":"https://bofi.live/deposit?repo=acme%2Fwidgets&kind=pr&number=128",' +
   '"llmsTxtUrl":"https://bofi.live/llms.txt"} -->';

@@ -116,7 +116,11 @@ test("the typed data is USDC's authorization to pay the escrow exactly the Depos
     to: chain.escrow,
     value: "1000000",
     validAfter: "0",
-    nonce: await chain.authorizationNonce(await chain.keyOf(REPO, "pr", 4), submit.salt),
+    nonce: await chain.authorizationNonce(
+      await chain.keyOf(REPO, "pr", 4),
+      await chain.activeTermsHash(REPO),
+      submit.salt,
+    ),
   });
   expect(BigInt(typedData.message.validBefore!) - (await chain.now())).toBe(600n);
   await mcp.close();
@@ -218,9 +222,10 @@ test("prepare_two_step_deposit gives a Circle agent wallet an exact approve, the
 
   const { steps } = result.structuredContent as TwoStepPlan;
   const wallet = `--address ${account.address} --chain ARC-TESTNET --output json`;
+  const terms = await chain.activeTermsHash(REPO);
   expect(steps.map((step) => step.circleCommand)).toEqual([
     `circle wallet execute "approve(address,uint256)" ${chain.escrow} 1000000 --contract ${chain.usdc} ${wallet}`,
-    `circle wallet execute "deposit(bytes32,uint8,uint64)" ${repoIdOf(REPO)} 0 7 --contract ${chain.escrow} ${wallet}`,
+    `circle wallet execute "deposit(bytes32,uint8,uint64,bytes32)" ${repoIdOf(REPO)} 0 7 ${terms} --contract ${chain.escrow} ${wallet}`,
   ]);
   await mcp.close();
 });

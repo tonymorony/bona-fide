@@ -59,8 +59,8 @@ test("transactions and addresses link to the network's explorer", () => {
   const network = { explorerUrl: "https://explorer.testnet.arc.io" };
   const hash = `0x${"ab".repeat(32)}` as const;
   expect(explorerTx(network, hash)).toBe(`https://explorer.testnet.arc.io/tx/${hash}`);
-  expect(explorerAddress(network, "0x05283F2c7D94D66669227Cecf75abBbd024771A7")).toBe(
-    "https://explorer.testnet.arc.io/address/0x05283F2c7D94D66669227Cecf75abBbd024771A7",
+  expect(explorerAddress(network, "0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4")).toBe(
+    "https://explorer.testnet.arc.io/address/0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4",
   );
 });
 

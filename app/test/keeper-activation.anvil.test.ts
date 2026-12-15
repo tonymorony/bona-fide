@@ -1,6 +1,6 @@
 import { repoIdOf } from "@bona-fide/sdk";
 import { createTestClient, createWalletClient, http, type Address } from "viem";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { createBindingActivator } from "../src/keeper/activator.ts";
 import { POLLING_INTERVAL, type Anvil } from "./support/anvil.ts";
 import { keeperHarness, signBinding, startKeeperAnvil } from "./support/keeper.ts";
@@ -146,4 +146,41 @@ test("a Binding proposed again while the Keeper is about to activate it waits fo
   ).resolves.toBeUndefined();
 
   expect(await activeMaintainer(repo)).toBe("0x0000000000000000000000000000000000000000");
+}, 30_000);
+
+const BINDING_EXPIRY = 7n * 86_400n;
+
+test("a Binding nobody activated within a week of taking effect is left alone, and the Keeper says why", async () => {
+  const repo = "octo/activate-expired";
+  const { escrow } = await propose(repo);
+  const activator = createBindingActivator({ escrow, fromBlock: anvil.deployBlock });
+  await wait(anvil.bindingDelay + BINDING_EXPIRY + 60n);
+  const sent = await anvil.client.getTransactionCount({ address: anvil.keeper });
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+  try {
+    await expect(activator.tick()).resolves.toBeUndefined();
+
+    expect(await anvil.client.getTransactionCount({ address: anvil.keeper })).toBe(sent);
+    expect(await activeMaintainer(repo)).toBe("0x0000000000000000000000000000000000000000");
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(new RegExp(`${repoIdOf(repo)}.*expired.*proposes it again`, "s")),
+    );
+    log.mockClear();
+    await activator.tick();
+    expect(log).not.toHaveBeenCalled();
+  } finally {
+    log.mockRestore();
+  }
+}, 30_000);
+
+test("a Binding is still activated on the last second of its week", async () => {
+  const repo = "octo/activate-last-second";
+  const { escrow } = await propose(repo);
+  const activator = createBindingActivator({ escrow, fromBlock: anvil.deployBlock });
+  await wait(anvil.bindingDelay + BINDING_EXPIRY - 30n);
+
+  await activator.tick();
+
+  expect(await activeMaintainer(repo)).toBe(anvil.maintainer);
 }, 30_000);

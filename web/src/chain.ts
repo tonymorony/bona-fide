@@ -1,4 +1,4 @@
-import { chainOf, DEPOSIT_STATUSES, escrowAbi, usdcAbi, type DepositStatus } from "@bona-fide/sdk";
+import { chainOf, DEPOSIT_STATUSES, escrowV2Abi, usdcAbi, type DepositStatus } from "@bona-fide/sdk";
 import { createPublicClient, http, zeroAddress, type Address, type Hex, type PublicClient } from "viem";
 import type { LiveNetwork, Network } from "./network.ts";
 
@@ -47,7 +47,7 @@ function dateOf(seconds: bigint): Date {
 
 /** The reads every page makes, from the network's public RPC. */
 export function createChainReader(client: PublicClient, network: LiveNetwork) {
-  const escrow = { address: network.escrow, abi: escrowAbi } as const;
+  const escrow = { address: network.escrow, abi: escrowV2Abi } as const;
 
   return {
     async repoTerms(repoId: Hex): Promise<RepoTerms> {

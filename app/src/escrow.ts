@@ -1,4 +1,4 @@
-import { DEPOSIT_STATUSES, escrowAbi, KINDS } from "@bona-fide/sdk";
+import { DEPOSIT_STATUSES, escrowV2Abi, KINDS } from "@bona-fide/sdk";
 import {
   BaseError,
   ContractFunctionZeroDataError,
@@ -10,10 +10,10 @@ import {
 } from "viem";
 import type { Binding, Chain, DepositedEvent, EscrowEvent } from "./ports.ts";
 
-const DEPOSITED = getAbiItem({ abi: escrowAbi, name: "Deposited" });
-const REPO_ACTIVATED = getAbiItem({ abi: escrowAbi, name: "RepoActivated" });
-const REFUNDED = getAbiItem({ abi: escrowAbi, name: "Refunded" });
-const FORFEITED = getAbiItem({ abi: escrowAbi, name: "Forfeited" });
+const DEPOSITED = getAbiItem({ abi: escrowV2Abi, name: "Deposited" });
+const REPO_ACTIVATED = getAbiItem({ abi: escrowV2Abi, name: "RepoActivated" });
+const REFUNDED = getAbiItem({ abi: escrowV2Abi, name: "Refunded" });
+const FORFEITED = getAbiItem({ abi: escrowV2Abi, name: "Forfeited" });
 const STATUS_ACTIVE = DEPOSIT_STATUSES.indexOf("active");
 
 interface RepoConfig {
@@ -62,7 +62,7 @@ export function createEscrowChain({ client, escrow, fromBlock = 0n }: EscrowChai
   function depositOf(key: Hex, blockNumber?: bigint) {
     return client.readContract({
       address: escrow,
-      abi: escrowAbi,
+      abi: escrowV2Abi,
       functionName: "depositOf",
       args: [key],
       blockNumber,
@@ -115,7 +115,7 @@ export function createEscrowChain({ client, escrow, fromBlock = 0n }: EscrowChai
     try {
       const { maintainer } = await client.readContract({
         address: escrow,
-        abi: escrowAbi,
+        abi: escrowV2Abi,
         functionName: "activeConfig",
         args: [repoId],
         blockNumber,
@@ -233,8 +233,8 @@ export function createEscrowChain({ client, escrow, fromBlock = 0n }: EscrowChai
 
     async bindingOf(repoId) {
       const [active, [pending, effectiveAt]] = await Promise.all([
-        client.readContract({ address: escrow, abi: escrowAbi, functionName: "activeConfig", args: [repoId] }),
-        client.readContract({ address: escrow, abi: escrowAbi, functionName: "pendingConfig", args: [repoId] }),
+        client.readContract({ address: escrow, abi: escrowV2Abi, functionName: "activeConfig", args: [repoId] }),
+        client.readContract({ address: escrow, abi: escrowV2Abi, functionName: "pendingConfig", args: [repoId] }),
       ]);
       const proposed = bindingFrom(pending);
       return {
