@@ -1039,36 +1039,6 @@ contract BonaFideEscrowTest is EscrowFixture {
         assertEq(usdc.balanceOf(address(escrow)), 2e6);
     }
 
-    /// F-06 (fixed): a Forfeit with a share of zero sends the sink nothing, so it resolves even when the sink can't
-    /// receive USDC.
-    function test_F06_zeroShareForfeitDoesNotNeedTheSink() public {
-        _activate(maintainer, 0, 14 days, 2e6);
-        vm.prank(contributor);
-        escrow.deposit(REPO, BonaFideEscrow.Kind.PullRequest, 7);
-        bytes32 key = escrow.keyOf(REPO, BonaFideEscrow.Kind.PullRequest, 7);
-        bytes memory signature = _signForfeit(maintainerPk, key, 1, block.timestamp);
-        vm.mockCallRevert(address(usdc), abi.encodeCall(usdc.transfer, (FORFEIT_SINK, 0)), "Blacklistable");
-
-        vm.expectEmit(address(escrow));
-        emit BonaFideEscrow.Forfeited(key, 1, 0, 2e6);
-        escrow.forfeit(key, block.timestamp, signature);
-
-        assertEq(uint8(escrow.depositOf(key).status), uint8(BonaFideEscrow.Status.Forfeited));
-        assertEq(usdc.balanceOf(contributor), 100e6);
-        assertEq(usdc.balanceOf(FORFEIT_SINK), 0);
-    }
-
-    /// F-06: a share above zero still reaches the sink, and still needs it.
-    function test_F06_nonZeroShareStillGoesToTheSink() public {
-        bytes32 key = _depositPR7();
-        bytes memory signature = _signForfeit(maintainerPk, key, 1, block.timestamp);
-
-        vm.expectCall(address(usdc), abi.encodeCall(usdc.transfer, (FORFEIT_SINK, 1e6)), 1);
-        escrow.forfeit(key, block.timestamp, signature);
-
-        assertEq(usdc.balanceOf(FORFEIT_SINK), 1e6);
-    }
-
     /// F-07 (open): a pending Binding never expires, and the Keeper can only replace it, not withdraw it.
     function test_F07_aPendingBindingCanBeActivatedYearsLater() public {
         vm.prank(keeper);

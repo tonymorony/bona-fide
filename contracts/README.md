@@ -33,11 +33,12 @@ it and pays the gas.
 The invariant suite checks each of these after every call.
 
 1. **USDC leaves only to the deposit's own depositor or to the forfeit sink.** It never goes to the keeper, a
-   maintainer, a relayer or anyone else.
+   maintainer, a relayer or anyone else. A keeper that made a deposit itself gets its own USDC back, as the
+   depositor.
 2. **At most half of any deposit goes to the forfeit sink.** The forfeited share is `amount × forfeitBps / 10000`,
    rounded down, with `forfeitBps ≤ 5000`. The rest goes back to the depositor.
-3. **The contract's USDC balance equals the sum of active deposits.** USDC sent to the contract directly, without
-   `deposit`, is never paid out to anyone.
+3. **The contract's USDC balance is the sum of active deposits.** USDC sent to the contract directly, without
+   `deposit`, makes the balance larger than that sum, and is never paid out to anyone.
 4. **The keeper can't forfeit on its own.** A forfeit needs the signature of the maintainer snapshotted in that
    deposit, for that deposit's serial. A signature for an earlier deposit on the same PR or issue doesn't work.
 5. **After the deadline no one can forfeit, and anyone can refund 100% to the depositor.**
@@ -71,9 +72,69 @@ constructor rejects a sink equal to the keeper or to the escrow itself, and a `b
 
 - The token is standard USDC: no fee on transfer, no rebasing.
 - If Circle blocklists a depositor, that deposit can't be resolved until they are removed from the list.
-- If Circle blocklists the forfeit sink, forfeits revert, but refunds still work.
+- If Circle blocklists the forfeit sink, forfeits revert, but refunds still work. The deployed escrow reverts for
+  any Forfeit; [`BonaFideEscrowV2`](#bonafideescrowv2) reverts only for a Forfeit with a share above zero.
 - A maintainer's smart wallet must be deployed before it signs. ERC-6492 counterfactual signatures aren't
   supported.
+
+### Calling the deployed escrow directly
+
+`deposit(repoId, kind, number)` takes whatever Binding is active when the transaction runs. A Binding the Keeper
+proposed can take effect between your look and your transaction, with another Maintainer, forfeit share or Timeout,
+so read `pendingConfig(repoId)` first. Once a pending Binding's `effectiveAt` has passed, anyone can activate it
+just before your Deposit, so don't send while one is pending with terms other than the active ones; send only if
+nothing is pending or its `effectiveAt` is still far away. The same goes for a one-signature deposit: its authorization names the amount only.
+[`BonaFideEscrowV2`](#bonafideescrowv2) closes this gap.
+
+## BonaFideEscrowV2
+
+**Not yet deployed.** The next escrow, in `src/BonaFideEscrowV2.sol`, written next to the deployed one. The App,
+the pages and the agent keep using the deployed escrow until V2 is on Arc and a later change switches them.
+`src/BonaFideEscrow.sol` is still the deployed source, byte for byte.
+
+V2 is the deployed escrow plus these changes. The EIP-712 domain (`"BonaFide"`, `"1"`), `FORFEIT_TYPEHASH`,
+`keyOf`, the events, the other errors and the eight guarantees above are the same, except guarantee 7. In V2 it reads: a new or
+changed repo config takes effect only `bindingDelay` after it is proposed, and anyone may activate it from
+`effectiveAt` until `BINDING_EXPIRY` (7 days) after. `pendingConfig` still returns an expired Binding, so a caller
+computes `effectiveAt + BINDING_EXPIRY` itself.
+
+- **A Deposit keeps the terms its Depositor committed to.** `termsHash(maintainer, forfeitBps, timeout, amount) =
+  keccak256(abi.encode(maintainer, forfeitBps, timeout, amount))`, and `activeTermsHash(repoId)` returns it for the
+  active Binding, or zero when the repo has none.
+  - `deposit(repoId, kind, number, expectedTermsHash)` reverts with `TermsChanged()` unless the active Binding
+    hashes to `expectedTermsHash`. `RepoNotActive` is checked first.
+  - `authorizationNonce(key, termsHash, salt) = keccak256(abi.encode(key, termsHash, salt))`.
+    `depositWithAuthorization` keeps its parameters and builds the nonce from the active Binding's hash, so an
+    authorization signed under other terms fails USDC's signature check and nothing moves.
+- **A pending Binding expires.** `activateRepo` reverts with `BindingExpired()` once `block.timestamp` is past
+  `effectiveAt + BINDING_EXPIRY` (7 days). The Keeper proposes it again, and a new proposal replaces a pending
+  Binding, expired or not.
+- **A Forfeit with a share of zero sends the forfeit sink nothing,** so it still resolves if Circle blocklists the
+  sink. A Forfeit with a share above zero still needs the sink.
+- **The constructor has upper bounds:** `bindingDelay` at most `MAX_BINDING_DELAY` (30 days, else
+  `BindingDelayTooLong()`) and `maxAmount` at most `MAX_DEPOSIT_LIMIT` (10,000 USDC, else `InvalidAmount()`).
+- **NatSpec** on the contract and on every external or public function, event, error and constant.
+
+The new guarantee, checked by the invariant suite after every call: **a Deposit keeps the terms its Depositor
+committed to.** Its maintainer, forfeit share, Timeout and amount hash to the `termsHash` the Depositor sent or
+signed, so a Binding change between look and Deposit can't change what the Depositor agrees to.
+
+A Binding that took effect more than 7 days ago and was never activated can no longer be, so a mistaken proposal
+doesn't wait for a day years later. The Keeper can still only replace a pending Binding, not withdraw it.
+
+### Dry-run the deploy script
+
+`script/DeployEscrowV2.s.sol` deploys only the escrow. `FORFEIT_SINK` is an existing router and must have code.
+It reads `USDC`, `KEEPER`, `FORFEIT_SINK`, `BINDING_DELAY` (default `86400`) and `MAX_AMOUNT` (default `50000000`),
+and reverts on chain 5042 unless `CONFIRM_MAINNET=yes`. Without `--broadcast` it only simulates:
+
+```shell
+USDC=0x3600000000000000000000000000000000000000 KEEPER=<keeper> \
+FORFEIT_SINK=0xae079DC6536c270d2743c0721cfC41c94E12ca9f \
+  forge script script/DeployEscrowV2.s.sol:DeployEscrowV2 --rpc-url https://rpc.testnet.arc.io
+```
+
+Sending it is a person's job.
 
 ## Charity router
 
