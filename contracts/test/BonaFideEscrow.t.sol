@@ -928,13 +928,17 @@ contract BonaFideEscrowTest is EscrowFixture {
     function test_refund_reentrantTokenCannotDoublePay() public {
         (ReentrantToken token, BonaFideEscrow e, bytes32 key) = _reentrantSetup();
         vm.warp(PR7_DEADLINE);
-        token.arm(address(e), abi.encodeCall(BonaFideEscrow.refund, (key)));
+        bytes32 otherKey = e.keyOf(REPO, BonaFideEscrow.Kind.PullRequest, 8);
+        // Re-enters with another Deposit's refund: only the guard stops it, as that Deposit is refundable too.
+        token.arm(address(e), abi.encodeCall(BonaFideEscrow.refund, (otherKey)));
 
         vm.prank(makeAddr("stranger"));
         e.refund(key);
 
         assertTrue(token.reentered());
         assertFalse(token.reentrySucceeded());
+        assertEq(bytes4(token.reentryResult()), ReentrancyGuard.ReentrancyGuardReentrantCall.selector);
+        assertEq(uint8(e.depositOf(otherKey).status), uint8(BonaFideEscrow.Status.Active));
         assertEq(token.balanceOf(contributor), 100e6);
         assertEq(token.balanceOf(address(e)), 2e6);
     }
@@ -943,12 +947,18 @@ contract BonaFideEscrowTest is EscrowFixture {
         (ReentrantToken token, BonaFideEscrow e, bytes32 key) = _reentrantSetup();
         token.mint(address(token), 100e6);
         token.approveAs(address(e), type(uint256).max);
-        token.arm(address(e), abi.encodeCall(BonaFideEscrow.deposit, (REPO, BonaFideEscrow.Kind.PullRequest, 7)));
+        token.arm(address(e), abi.encodeCall(BonaFideEscrow.deposit, (REPO, BonaFideEscrow.Kind.PullRequest, 11)));
         uint256 sigDeadline = block.timestamp + 1 hours;
 
         e.forfeit(key, sigDeadline, _signForfeitAt(e, maintainerPk, key, 1, sigDeadline));
 
         assertTrue(token.reentered());
+        assertFalse(token.reentrySucceeded());
+        assertEq(bytes4(token.reentryResult()), ReentrancyGuard.ReentrancyGuardReentrantCall.selector);
+        assertEq(
+            uint8(e.depositOf(e.keyOf(REPO, BonaFideEscrow.Kind.PullRequest, 11)).status),
+            uint8(BonaFideEscrow.Status.None)
+        );
         assertEq(token.balanceOf(contributor), 99e6);
         assertEq(token.balanceOf(FORFEIT_SINK), 1e6);
         assertEq(token.balanceOf(address(token)) + token.balanceOf(address(e)), 100e6 + 2e6);
