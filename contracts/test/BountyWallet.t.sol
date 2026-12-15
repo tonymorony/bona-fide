@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {BountyWallet} from "../src/BountyWallet.sol";
 import {BountyWalletFactory} from "../src/BountyWalletFactory.sol";
 import {MockUSDC} from "./mocks/MockUSDC.sol";
 import {MockERC1271Wallet} from "./mocks/MockERC1271Wallet.sol";
 import {ReentrantToken} from "./mocks/ReentrantToken.sol";
+import {BountyWalletDeployerStub} from "./mocks/BountyWalletDeployerStub.sol";
 import {BountyFixture} from "./utils/BountyFixture.sol";
 
 contract BountyWalletTest is BountyFixture {
@@ -704,5 +706,90 @@ contract BountyWalletTest is BountyFixture {
         assertEq(bytes4(token.reentryResult()), ReentrancyGuard.ReentrancyGuardReentrantCall.selector);
         assertEq(token.balanceOf(contributor), 30e6);
         assertEq(uint8(w.bountyOf(2).status), uint8(BountyWallet.Status.Open));
+    }
+
+    function _reentrantWallet() internal returns (ReentrantToken token, BountyWallet w) {
+        token = new ReentrantToken();
+        BountyWalletFactory f = new BountyWalletFactory(MockUSDC(address(token)), keeper);
+        vm.prank(maintainer);
+        w = f.create(REPO, PER_PAYOUT, PERIOD_LIMIT, PERIOD);
+        token.mint(address(w), 60e6);
+        // The token itself is the re-entrant caller, so it holds and approves what a re-entry would pull.
+        token.mint(address(token), 10e6);
+        token.approveAs(address(w), type(uint256).max);
+    }
+
+    function _assertReentryBlocked(ReentrantToken token) internal view {
+        assertTrue(token.reentered());
+        assertFalse(token.reentrySucceeded());
+        assertEq(bytes4(token.reentryResult()), ReentrancyGuard.ReentrancyGuardReentrantCall.selector);
+    }
+
+    function test_fund_reentrantTokenCannotReenter() public {
+        (ReentrantToken token, BountyWallet w) = _reentrantWallet();
+        token.arm(address(w), abi.encodeCall(w.fund, (1e6)));
+        token.armOnReceive(true);
+        address sponsor = makeAddr("sponsor");
+        token.mint(sponsor, 5e6);
+        vm.prank(sponsor);
+        token.approve(address(w), 5e6);
+
+        vm.prank(sponsor);
+        w.fund(5e6);
+
+        _assertReentryBlocked(token);
+        assertEq(token.balanceOf(address(w)), 65e6);
+    }
+
+    function test_fundWithAuthorization_reentrantTokenCannotReenter() public {
+        (ReentrantToken token, BountyWallet w) = _reentrantWallet();
+        token.arm(address(w), abi.encodeCall(w.fund, (1e6)));
+        address sponsor = makeAddr("sponsor");
+        token.mint(sponsor, 5e6);
+
+        w.fundWithAuthorization(sponsor, 5e6, 0, type(uint256).max, "n", "");
+
+        _assertReentryBlocked(token);
+        assertEq(token.balanceOf(address(w)), 65e6);
+    }
+
+    function test_ownerPay_reentrantTokenCannotReenter() public {
+        (ReentrantToken token, BountyWallet w) = _reentrantWallet();
+        vm.startPrank(maintainer);
+        w.postBounty(1, 30e6);
+        w.postBounty(2, 30e6);
+        vm.stopPrank();
+        token.arm(address(w), abi.encodeCall(w.ownerPay, (2, contributor)));
+
+        vm.prank(maintainer);
+        w.ownerPay(1, contributor);
+
+        _assertReentryBlocked(token);
+        assertEq(uint8(w.bountyOf(2).status), uint8(BountyWallet.Status.Open));
+    }
+
+    function test_withdraw_reentrantTokenCannotReenter() public {
+        (ReentrantToken token, BountyWallet w) = _reentrantWallet();
+        token.arm(address(w), abi.encodeCall(w.withdraw, (maintainer, 1e6)));
+
+        vm.prank(maintainer);
+        w.withdraw(maintainer, 10e6);
+
+        _assertReentryBlocked(token);
+        assertEq(token.balanceOf(address(w)), 50e6);
+    }
+
+    function test_constructor_revertsOnAnyZeroAddress() public {
+        BountyWalletDeployerStub stub = new BountyWalletDeployerStub();
+        IERC20 usdcToken = IERC20(address(usdc));
+
+        vm.expectRevert(BountyWallet.ZeroAddress.selector);
+        stub.deploy(IERC20(address(0)), keeper, maintainer);
+        vm.expectRevert(BountyWallet.ZeroAddress.selector);
+        stub.deploy(usdcToken, address(0), maintainer);
+        vm.expectRevert(BountyWallet.ZeroAddress.selector);
+        stub.deploy(usdcToken, keeper, address(0));
+
+        assertEq(stub.deploy(usdcToken, keeper, maintainer).owner(), maintainer);
     }
 }
