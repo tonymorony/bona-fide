@@ -15,6 +15,11 @@ export const ABI_MODULE = fileURLToPath(new URL("../src/abi.ts", import.meta.url
 /** Each exported ABI, the contract it comes from, and what it is. */
 const CONTRACTS = [
   ["escrowAbi", "BonaFideEscrow", "The escrow: holds each Deposit until a Refund or a Forfeit."],
+  [
+    "escrowV2Abi",
+    "BonaFideEscrowV2",
+    "The next escrow, not yet deployed: a Deposit commits to its terms, and a pending Binding expires.",
+  ],
   ["routerAbi", "CharityRouter", "The Forfeit sink: sends forfeited USDC through CCTP to one fixed recipient."],
   [
     "bountyFactoryAbi",
