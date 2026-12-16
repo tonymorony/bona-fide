@@ -1,4 +1,4 @@
-import { escrowAbi, forfeitVerdict, keyOf, repoIdOf } from "@bona-fide/sdk";
+import { escrowV2Abi, forfeitVerdict, keyOf, repoIdOf } from "@bona-fide/sdk";
 import { parseEventLogs, type Hex } from "viem";
 import type { DepositState } from "../chain.ts";
 import { forfeitBody, sendVerdict } from "../endpoints.ts";
@@ -184,7 +184,7 @@ async function sign(): Promise<void> {
   if (run !== attempt) return;
   if (isUndeployedSmartWalletSignature(signature)) {
     return showProblem({
-      title: "This wallet can't sign the verdict yet",
+      title: "This wallet can't sign the Forfeit yet",
       body: `It's a smart wallet that hasn't made a transaction on ${network.name}, and the escrow can only check signatures from wallets that have. Make any transaction from it on ${network.name}, then sign again.`,
       retry: { label: "Sign again" },
     });
@@ -199,7 +199,7 @@ async function sign(): Promise<void> {
     case "forfeited": {
       txHash = outcome.txHash;
       const receipt = await client.getTransactionReceipt({ hash: outcome.txHash }).catch(() => null);
-      const [event] = receipt ? parseEventLogs({ abi: escrowAbi, logs: receipt.logs, eventName: "Forfeited" }) : [];
+      const [event] = receipt ? parseEventLogs({ abi: escrowV2Abi, logs: receipt.logs, eventName: "Forfeited" }) : [];
       if (event) result = { forfeited: event.args.forfeited, refunded: event.args.refunded };
       phase = "done";
       return paint();
@@ -207,7 +207,7 @@ async function sign(): Promise<void> {
     case "refused":
       if (outcome.status === 400) {
         return showProblem({
-          title: "Bona Fide didn't send the verdict",
+          title: "Bona Fide didn't send the Forfeit",
           body: "Nothing was forfeited.",
           detail: outcome.message,
           retry: { label: "Sign again" },
@@ -217,7 +217,7 @@ async function sign(): Promise<void> {
       await load();
       if (stateNow() === "ready") {
         showProblem({
-          title: "Bona Fide didn't send the verdict",
+          title: "Bona Fide didn't send the Forfeit",
           body: "Nothing was forfeited.",
           detail: outcome.message,
         });
@@ -225,15 +225,15 @@ async function sign(): Promise<void> {
       return;
     case "wait":
       return showProblem({
-        title: "Verdict not sent yet",
+        title: "Forfeit not sent yet",
         body: outcome.paused
-          ? "Bona Fide paused verdicts for this Deposit after one failed on-chain. Nothing was forfeited."
+          ? "Bona Fide paused Forfeits for this Deposit after one failed on-chain. Nothing was forfeited."
           : "Bona Fide is getting too many requests from your connection right now. Nothing was forfeited.",
         retry: { label: "Sign again", until: Date.now() + outcome.seconds * 1000 },
       });
     case "reverted":
       return showProblem({
-        title: "The verdict failed on-chain",
+        title: "The Forfeit failed on-chain",
         body: "The transaction reverted, so nothing was forfeited. Try again in 10 minutes.",
         txHash: outcome.txHash,
         retry: { label: "Sign again", until: Date.now() + 10 * 60_000 },
@@ -245,7 +245,7 @@ async function sign(): Promise<void> {
       });
     case "unavailable":
       return showProblem({
-        title: "Verdict not sent",
+        title: "Forfeit not sent",
         body: `Bona Fide couldn't be reached, or couldn't reach ${network.name}. Nothing was forfeited. Try again in a minute.`,
         retry: { label: "Sign again" },
       });
@@ -256,7 +256,7 @@ async function refund(): Promise<void> {
   if (!key || !deposit || busy.has("refund")) return;
   if (!(await readyWallet(session, (text) => ((note = text), paint())))) return;
   const account = session.account!;
-  const call = { address: network.escrow, abi: escrowAbi, functionName: "refund", args: [key] } as const;
+  const call = { address: network.escrow, abi: escrowV2Abi, functionName: "refund", args: [key] } as const;
   busy.add("refund");
   note = "";
   paint();
@@ -309,8 +309,7 @@ onAction((action) => {
 });
 
 confirmBox.addEventListener("change", () => paint());
-if (item)
-  document.title = `Sign a bad-faith verdict for ${itemName(item.kind, item.number)} in ${item.repo} · Bona Fide`;
+if (item) document.title = `Sign the Forfeit for ${itemName(item.kind, item.number)} in ${item.repo} · Bona Fide`;
 setInterval(() => {
   if (phase === "problem" && problem?.retry?.until) paint();
 }, 1000);

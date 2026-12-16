@@ -29,6 +29,11 @@ export interface SignedDeposit {
   /** Unix seconds. */
   validBefore: bigint;
   salt: Hex;
+  /**
+   * The `termsHash` of the Binding the Contributor signed under. The relay refuses the Deposit when the
+   * repo's active terms hash to anything else.
+   */
+  termsHash: Hex;
   signature: Hex;
 }
 
@@ -127,6 +132,7 @@ export interface PostRoute<Request, Answer> {
  * | `unavailable` | relay | 503 | The App can't reach the chain |
  * | `inactive` | relay | 409 | The repo has no active Binding |
  * | `amount-changed` | relay | 409 | The repo's amount is now `amount` |
+ * | `terms-changed` | relay | 409 | The repo's terms changed since the Contributor signed |
  * | `already-deposited` | relay | 409 | The item has an active Deposit, from `depositor` |
  * | `in-flight` | relay | 409 | A Deposit for the item is being relayed right now |
  * | `expired` | any POST | 422 relay, 400 others | The authorization, signature or proof has expired, or soon will |
@@ -152,6 +158,7 @@ export const REFUSAL_CODES = [
   "unavailable",
   "inactive",
   "amount-changed",
+  "terms-changed",
   "already-deposited",
   "in-flight",
   "expired",
@@ -287,6 +294,7 @@ export const relayDepositRoute: PostRoute<SignedDeposit, { txHash: Hex }> = {
       validAfter: [(value) => uint(value === undefined ? "0" : value), "`validAfter` must be a Unix time in seconds."],
       validBefore: [uint, "`validBefore` must be a Unix time in seconds."],
       salt: [bytes32, "`salt` must be 32 bytes of hex."],
+      termsHash: [bytes32, "`termsHash` must be 32 bytes of hex."],
       signature: [
         (value) => (typeof value === "string" && /^0x(?:[0-9a-fA-F]{2}){1,2048}$/.test(value) ? (value as Hex) : null),
         "`signature` must be hex.",

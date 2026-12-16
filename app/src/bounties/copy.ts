@@ -72,11 +72,13 @@ export interface PostedFacts {
 
 /** The note on the issue when a Bounty is posted on it, so Contributors see it where they work. */
 export function bountyPostedNote({ issue, amount, payer, aboveLimit, repoLink }: PostedFacts): string {
-  const closes = `such as with \`Fixes #${issue}\` in its description`;
-  const how =
+  // "The first merged PR" is the Keeper's rule, and it reads the checks once, at the merge: it holds
+  // a Bounty when another PR that closes the issue was merged first. A held Bounty is the
+  // Maintainer's to pay, to anyone, or to cancel.
+  const paid =
     payer === "keeper"
-      ? `When the first merged PR that closes this issue, ${closes}, has green checks and an automated reviewer agrees it resolves the issue, the Keeper pays the Bounty in full to the PR's author, within the Maintainer's limits. Otherwise it waits for the Maintainer, who can sign the Payout.`
-      : `When a PR that closes this issue is merged, ${closes}, the Maintainer can pay the Bounty in full to the PR's author by signing the Payout.`;
+      ? "The Keeper pays the Bounty in full to the author of the first merged PR that closes this issue, within the Maintainer's limits. It pays only if the PR's checks are green when it's merged and an automated reviewer agrees it resolves the issue. Otherwise the Maintainer decides, and can pay it by signing the Payout."
+      : "Once your PR is merged, the Maintainer can pay the Bounty to you in full by signing the Payout.";
   const limit =
     aboveLimit === null
       ? ""
@@ -84,13 +86,19 @@ export function bountyPostedNote({ issue, amount, payer, aboveLimit, repoLink }:
   return [
     `**Bounty: ${usdc(amount)}**`,
     "",
-    `This issue has a Bounty of **${usdc(amount)}**, reserved in the repo's Bounty wallet.${limit} ${how}`,
+    `This issue has a Bounty of **${usdc(amount)}**, reserved in the repo's Bounty wallet.${limit}`,
     "",
-    "To receive it, the PR's author adds a line like this to the PR description or to a comment of their own:",
+    "To receive it:",
     "",
-    "```",
-    "Bounty wallet: 0xYourWalletAddress",
-    "```",
+    `1. Open a PR that closes this issue, such as with \`Fixes #${issue}\` in its description.`,
+    // A fenced block, as in the payee note: a Contributor who copies the line copies no backticks.
+    "2. Add this line, with your wallet, to the PR description or to a comment of your own on the PR:",
+    "",
+    "   ```",
+    "   Bounty wallet: 0xYourWalletAddress",
+    "   ```",
+    "",
+    `3. ${paid}`,
     "",
     `[See the Bounty](${repoLink})`,
   ].join("\n");
@@ -109,14 +117,14 @@ export function payeeNeededNote({ issue, amount, author, problem }: PayeeFacts):
   return [
     "**Bounty: which wallet should it go to?**",
     "",
-    `This PR closed #${issue}, which has a Bounty of **${usdc(amount)}**. To receive it, @${author} adds a line like this to the PR description or to a comment of their own:`,
+    `This PR closed #${issue}, which has a Bounty of **${usdc(amount)}**. @${author}, to receive it, add a line like this to the PR description or to a comment of your own:`,
     "",
     "```",
     "Bounty wallet: 0xYourWalletAddress",
     "```",
     "",
     ...(problem ? [problem, ""] : []),
-    `Only @${author}'s own words count, and the latest line wins. The Bounty is checked again as soon as they add it.`,
+    "Only your own words count, and the latest line wins. The Bounty is checked again as soon as you add it.",
   ].join("\n");
 }
 

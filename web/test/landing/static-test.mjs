@@ -30,8 +30,8 @@ describe("the page's settings", () => {
       logsRange: 0,
       explorerUrl: "https://explorer.testnet.arc.io",
       usdc: "0x3600000000000000000000000000000000000000",
-      escrow: "0x05283F2c7D94D66669227Cecf75abBbd024771A7",
-      escrowFromBlock: 64_367_399,
+      escrow: "0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4",
+      escrowFromBlock: 77_483_070,
       router: "0xae079DC6536c270d2743c0721cfC41c94E12ca9f",
     });
   });
@@ -46,8 +46,8 @@ describe("the page's settings", () => {
       logsRange: 0,
       explorerUrl: "https://explorer.arc.io",
       usdc: "0x3600000000000000000000000000000000000000",
-      escrow: "0xe2fe798427CFb43134FC37F6EE054c2da818fAc9",
-      escrowFromBlock: 24_583_718,
+      escrow: "0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4",
+      escrowFromBlock: 36_513_514,
       router: "0xe36fe5152C6A54946b15df3fEBDc068AF48581dc",
     });
   });
@@ -173,7 +173,7 @@ describe("the Built on row", () => {
 describe("the escrow's events", () => {
   test("each topic is the keccak256 of the event's signature in the escrow's ABI", () => {
     buildContracts();
-    const events = artifact("BonaFideEscrow").abi.filter((item) => item.type === "event");
+    const events = artifact("BonaFideEscrowV2").abi.filter((item) => item.type === "event");
     const topicOf = (name) => {
       const event = events.find((item) => item.name === name);
       const signature = `${name}(${event.inputs.map((input) => input.type).join(",")})`;
@@ -248,8 +248,31 @@ describe("colour contrast", () => {
 describe("the words", () => {
   const visible = html.replace(/<[^>]+>/g, " ");
 
-  test("use the product's terms, never another name for a Deposit, a Forfeit or the router", () => {
-    assert.doesNotMatch(visible, /\b(stake|staking|bond|slash\w*|charity|donation|donate)\b/i);
+  test("use the product's terms, never another name for a Deposit, a Refund, a Forfeit or the router", () => {
+    assert.doesNotMatch(visible, /\b(stake|staking|bond|slash\w*|charity|donation|donate|returned)\b/i);
+  });
+
+  test("say who needs a Deposit, how it is refunded and what the model does in the product's words", () => {
+    const text = visible.replace(/\s+/g, " ");
+    assert.match(text, /you don't know yet back their PR or issue with a small refundable Deposit\./);
+    assert.match(text, /Deposit refunded in full · recorded on Arc/);
+    assert.match(
+      text,
+      /Collaborators, vouched Contributors, past contributors and allowed bots never need a Deposit\./,
+    );
+    assert.match(
+      text,
+      /§2 Not merged or accepted: refunded when the Timeout ends, 7 days after the Deposit by default\. Anyone can send the Refund\. 100% back/,
+    );
+    assert.match(
+      text,
+      /Each repo's page shows what Claude read, what it suggested, what was checked and the transaction\./,
+    );
+  });
+
+  test("name the section for the visitor's own agent apart from Bona Fide's agent", () => {
+    assert.match(html, /<a href="#agent">The agent<\/a>/);
+    assert.match(html, /<a href="#agents">Your agent<\/a>/);
   });
 
   test("use no glyph the self-hosted latin subsets lack: ticks and arrows are drawn", () => {

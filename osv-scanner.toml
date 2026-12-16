@@ -1,0 +1,2 @@
+# OSV-Scanner ignores for package-lock.json. docs/security/suppressions.md has the rules: each entry names the
+# exposure, and expires within 90 days.

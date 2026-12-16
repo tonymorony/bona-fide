@@ -268,7 +268,6 @@
       "why": "ESLint rules for the vitest suites in every package, such as expects that can't run and focused or skipped tests left in.",
       "exit": "Drop it and lose those rules; vitest itself keeps running the tests.",
       "maintainers": [
-        "antfu",
         "ariperkkio",
         "hiogawa",
         "oreanno",
@@ -345,6 +344,7 @@
     "@humanfs/types",
     "@humanwhocodes/module-importer",
     "@humanwhocodes/retry",
+    "@isaacs/nonrecursive-glob-match",
     "@jridgewell/resolve-uri",
     "@jridgewell/sourcemap-codec",
     "@jridgewell/trace-mapping",

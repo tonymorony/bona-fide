@@ -1,4 +1,4 @@
-export { bountyFactoryAbi, bountyWalletAbi, escrowAbi, routerAbi } from "./abi.ts";
+export { bountyFactoryAbi, bountyWalletAbi, escrowAbi, escrowV2Abi, routerAbi } from "./abi.ts";
 export {
   APP_PATHS,
   bindingProofRoute,
@@ -37,6 +37,7 @@ export {
 export { arcMainnet, arcTestnet, chainOf, type Deployment } from "./deployments.ts";
 export { APP_SLUG, depositRequestBlock, depositRequestIn, type DepositRequest } from "./deposit-request.ts";
 export {
+  BINDING_EXPIRY_SECONDS,
   BOUNTY_STATUSES,
   DEPOSIT_STATUSES,
   PAYOUT_METHODS,
@@ -44,7 +45,7 @@ export {
   type DepositStatus,
   type PayoutMethod,
 } from "./enums.ts";
-export { authorizationNonce, keyOf, KINDS, kindCode, repoIdOf, type Kind } from "./keys.ts";
+export { authorizationNonce, keyOf, KINDS, kindCode, repoIdOf, termsHash, type Kind } from "./keys.ts";
 export { isValidSignatureNow } from "./signatures.ts";
 export {
   BINDING_TYPES,

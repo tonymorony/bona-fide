@@ -232,7 +232,10 @@ export interface PendingBinding extends Binding {
 export interface RepoBinding {
   /** The Binding new Deposits take. Until a repo has one, the escrow refuses its Deposits. */
   active: Binding | null;
+  /** The proposed Binding, if it can still be activated. */
   pending: PendingBinding | null;
+  /** A proposed Binding nobody activated within BINDING_EXPIRY of its effectiveAt, which can't be any more. */
+  expired?: PendingBinding;
 }
 
 export interface Chain {
@@ -245,7 +248,8 @@ export interface Chain {
   latestBlock(): Promise<bigint>;
   /** The Deposits, activated Bindings, Refunds and Forfeits in these blocks, in the order they happened, read in one log query. */
   escrowEvents(fromBlock: bigint, toBlock: bigint): Promise<EscrowEvent[]>;
-  bindingOf(repoId: Hex): Promise<RepoBinding>;
+  /** With `includeExpired`, an expired Binding stays `pending`, as the Keeper needs it to say it expired. */
+  bindingOf(repoId: Hex, options?: { includeExpired?: boolean }): Promise<RepoBinding>;
   /**
    * When Bona Fide started in the repo: the block time of its first RepoActivated event, or null if
    * no Binding of the repo has taken effect yet. A later Binding doesn't change it.

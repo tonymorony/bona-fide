@@ -40,7 +40,7 @@ const rulesOutput = z.object({
   chainId: z.number(),
   escrow: address,
   usdc: address,
-  binding: z.object({ ...terms, maintainer: address }).nullable(),
+  binding: z.object({ ...terms, maintainer: address, termsHash: hex32 }).nullable(),
   pendingBinding: z.object({ ...terms, effectiveAt: z.string() }).nullable(),
   activeDeposit: z
     .object({ depositor: address, amount: z.string(), amountUsdc: z.string(), deadline: z.string() })
@@ -59,6 +59,7 @@ const signedFields = {
   validAfter: z.string().regex(/^\d+$/),
   validBefore: z.string().regex(/^\d+$/),
   salt: hex32,
+  termsHash: hex32.describe("The hash of the terms you signed under, from prepare_signed_deposit."),
 } satisfies Record<keyof SignedDepositFields, z.ZodType>;
 
 const signedPlanOutput = z.object({

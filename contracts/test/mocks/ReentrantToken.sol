@@ -9,6 +9,8 @@ contract ReentrantToken is ERC20 {
     bool public reentered;
     bool public reentrySucceeded;
     bytes public reentryResult;
+    /// @dev Off by default: when on, a transfer into `escrow` re-enters too, not only one out of it.
+    bool public reenterOnReceive;
 
     constructor() ERC20("Reentrant", "RE") {}
 
@@ -29,6 +31,10 @@ contract ReentrantToken is ERC20 {
         payload = payload_;
     }
 
+    function armOnReceive(bool on) external {
+        reenterOnReceive = on;
+    }
+
     function receiveWithAuthorization(
         address from,
         address to,
@@ -44,7 +50,7 @@ contract ReentrantToken is ERC20 {
 
     function _update(address from, address to, uint256 value) internal override {
         super._update(from, to, value);
-        if (from == escrow) _reenter();
+        if (from == escrow || (reenterOnReceive && to == escrow)) _reenter();
     }
 
     function _reenter() private {

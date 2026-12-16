@@ -63,8 +63,9 @@ and that only lets flush() send it to the fixed recipient." Not: "false positive
 
 ## Today's suppressions (2026-10-19)
 
-**Slither: 9 findings, all triaged, `review_by` 2027-10-18.** The contracts are deployed and immutable, so
-none can be fixed on Arc; each was read against the code and the contracts' guarantees.
+**Slither: 15 findings, all triaged: 9 with `review_by` 2027-10-18 and 6 on `BonaFideEscrowV2` with `review_by`
+2027-12-14.** The deployed contracts are immutable, so none can be fixed on Arc, and V2 isn't deployed yet; each was
+read against the code and the contracts' guarantees.
 
 | Detector | Impact | Where | Why it can't cost anyone funds |
 |---|---|---|---|
@@ -77,6 +78,10 @@ none can be fixed on Arc; each was read against the code and the contracts' guar
 | `timestamp` | Low | `BountyWallet.payWithSignature`: `block.timestamp > deadline` | The owner's own expiry; the signature fixes issue, serial, payee and amount, and pays once |
 | `timestamp` | Low | `BountyWallet.keeperAllowance()` | A view; it changes no state |
 | `too-many-digits` | Informational | `BountyWalletFactory` constructor | The "literal" is `type(BountyWallet).creationCode`, hashed for CREATE2, not a typed number |
+| `timestamp` | Low | `BonaFideEscrowV2.activateRepo`: the delay and the 7-day expiry | Seconds of drift move either edge by seconds; the delay can't be skipped. The flagged `maintainer == address(0)` isn't a time comparison |
+| `timestamp` | Low | `BonaFideEscrowV2.deposit`: `terms != expectedTermsHash` | Not a time comparison: it is the `TermsChanged` check |
+| `timestamp` | Low | `BonaFideEscrowV2.refund`, `forfeit` | As for `BonaFideEscrow`: a Refund pays only the Depositor, and a Forfeit needs the Maintainer's signature and takes at most 50% |
+| `timestamp` | Low | `BonaFideEscrowV2._record`, `activeTermsHash`: `maintainer == address(0)` | Not a time comparison; `activeTermsHash` is a view |
 
 **zizmor's persona.** The default persona hides one audit-level finding, `secrets-outside-env`, for
 `SCRUB_WORDS` in the `scrub` step: zizmor suggests holding secrets in a deployment environment. The scrub
@@ -98,5 +103,8 @@ came with its configuration, and each place where a rule is wrong about this cod
 | `vitest/no-conditional-expect` | `web/test/bona-fide-yml.test.ts` | Each case expects what the App's parser decided |
 | shellcheck `SC2016` | `deploy/deploy.sh` | The server's shell expands the variable, not the local one |
 
-**Nothing else.** No gitleaks allowlists (the whole history scans clean), no OSV ignores, no zizmor ignores and
-no ignored submodule advisories.
+**OSV: none.** `osv-scanner.toml` holds no `[[IgnoredVulns]]` entry; the last one, `GHSA-ghv9-86vm-4v8m`, went
+when cross-spawn 7.1.2 was taken.
+
+**Nothing else.** No gitleaks allowlists (the whole history scans clean), no zizmor ignores and no ignored
+submodule advisories.

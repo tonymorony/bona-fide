@@ -69,6 +69,11 @@ export interface SignedDepositTerms {
   from: Address;
   /** The repo's active amount, in USDC base units. */
   value: bigint;
+  /**
+   * The `termsHash` of the Binding the Contributor was shown. The nonce commits to it, so USDC rejects the
+   * signature if the Binding's terms changed before the Deposit.
+   */
+  termsHash: Hex;
   /** 32 random bytes, so each authorization is new. */
   salt: Hex;
   /** Unix seconds. */
@@ -77,7 +82,8 @@ export interface SignedDepositTerms {
 
 /**
  * USDC's ReceiveWithAuthorization letting the escrow take exactly `value` from `from`, once, for one
- * item: the Contributor's one-signature Deposit, which anyone can submit with depositWithAuthorization.
+ * item under one set of terms: the Contributor's one-signature Deposit, which anyone can submit with
+ * depositWithAuthorization.
  */
 export function depositAuthorization(terms: SignedDepositTerms) {
   const key = keyOf(repoIdOf(terms.repo), terms.kind, terms.number);
@@ -91,7 +97,7 @@ export function depositAuthorization(terms: SignedDepositTerms) {
       value: terms.value,
       validAfter: 0n,
       validBefore: terms.validBefore,
-      nonce: authorizationNonce(key, terms.salt),
+      nonce: authorizationNonce(key, terms.termsHash, terms.salt),
     },
   } as const;
 }

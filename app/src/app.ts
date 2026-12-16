@@ -95,7 +95,7 @@ export type Verdict =
   | { kind: "denounced" }
   | { kind: "deposited"; deposit: Deposit }
   | { kind: "needed"; binding: Binding; newTerms: NewTerms | null }
-  | { kind: "inactive"; pending: PendingBinding | null };
+  | { kind: "inactive"; pending: PendingBinding | null; expired?: PendingBinding };
 
 export function createApp({
   github,
@@ -150,7 +150,7 @@ export function createApp({
     if (grant) return { kind: "exempt", exemption: "record", grant };
     if (deposit) return { kind: "deposited", deposit };
     // Until the repo's Binding is active the escrow refuses Deposits, so asking for one would be a dead end.
-    if (!binding.active) return { kind: "inactive", pending: binding.pending };
+    if (!binding.active) return { kind: "inactive", pending: binding.pending, expired: binding.expired };
     // The escrow charges the active Binding, which trails a change to the config by the binding delay.
     return { kind: "needed", binding: binding.active, newTerms: newTermsOf(config, binding.active, binding.pending) };
   }
@@ -189,7 +189,7 @@ export function createApp({
       case "inactive":
         return {
           conclusion: "neutral",
-          ...inactiveText(item.kind, verdict.pending, now(), setupLink(setupPageUrl, item.repo)),
+          ...inactiveText(item.kind, verdict.pending, now(), setupLink(setupPageUrl, item.repo), verdict.expired),
         };
     }
   }

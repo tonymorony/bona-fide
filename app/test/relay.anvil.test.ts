@@ -51,6 +51,35 @@ test("a Deposit signed for an old amount is refused with the current one, and no
   expect(await kit.sent(wallet.account.address)).toBe(0);
 });
 
+// The Contributor signed under the terms the page showed, and the nonce commits to them: under any other
+// terms the escrow would reject it, so the relay says why before it pays for a revert.
+test("a Deposit signed under terms that have since changed is refused as such, and nothing is sent", async () => {
+  const repo = "octo/stale-terms";
+  await anvil.bind(repo);
+  const signer = await kit.fundedSigner();
+  const signed = await kit.signedDeposit(signer, { repo, number: 17 });
+  await kit.rebind(repo, 1_000_000n, 2500);
+  const { wallet, handle } = await relay();
+
+  const res = await handle(post(signed), IP);
+
+  expect(res.status).toBe(409);
+  expect(await res.json()).toMatchObject({ code: "terms-changed", error: expect.stringContaining("terms") });
+  expect(await kit.sent(wallet.account.address)).toBe(0);
+});
+
+test("a Deposit that names another repo's terms is refused as changed terms, and nothing is sent", async () => {
+  const signer = await kit.fundedSigner();
+  const { wallet, handle } = await relay();
+  const signed = await kit.signedDeposit(signer, { number: 18 });
+
+  const res = await handle(post({ ...signed, termsHash: await anvil.activeTermsHash("octo/stale-terms") }), IP);
+
+  expect(res.status).toBe(409);
+  expect(await res.json()).toMatchObject({ code: "terms-changed" });
+  expect(await kit.sent(wallet.account.address)).toBe(0);
+});
+
 test("a Deposit for a repo without an active Binding is refused, and nothing is sent", async () => {
   const signer = await kit.fundedSigner();
   const { wallet, handle } = await relay();
@@ -147,6 +176,7 @@ const WELL_FORMED = {
   validAfter: "0",
   validBefore: "1900000000",
   salt: `0x${"ab".repeat(32)}`,
+  termsHash: `0x${"ef".repeat(32)}`,
   signature: `0x${"cd".repeat(65)}`,
 };
 
@@ -315,6 +345,8 @@ test.each([
   ["a value that isn't a whole number of base units", { ...WELL_FORMED, value: "1.5" }],
   ["a validBefore that is missing", { ...WELL_FORMED, validBefore: undefined }],
   ["a salt that isn't 32 bytes", { ...WELL_FORMED, salt: "0x12" }],
+  ["a terms hash that isn't 32 bytes", { ...WELL_FORMED, termsHash: "0x12" }],
+  ["a terms hash that is missing", { ...WELL_FORMED, termsHash: undefined }],
   ["a signature that isn't hex", { ...WELL_FORMED, signature: "signed" }],
 ])("a request with %s is refused before anything is sent", async (_, body) => {
   const { wallet, handle } = await relay();

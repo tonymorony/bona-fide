@@ -69,7 +69,7 @@ wallets.
 
 ```sh
 claude mcp add bona-fide \
-  -e ESCROW_ADDRESS=0xe2fe798427CFb43134FC37F6EE054c2da818fAc9 \
+  -e ESCROW_ADDRESS=0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4 \
   -e RPC_URL=https://rpc.mainnet.arc.io \
   -e APP_URL=https://bofi.live \
   -e MAX_DEPOSIT_USDC=5 \
@@ -85,7 +85,7 @@ Or add it to a project's `.mcp.json`:
       "command": "node",
       "args": ["/path/to/bona-fide/agent/src/main.ts"],
       "env": {
-        "ESCROW_ADDRESS": "0xe2fe798427CFb43134FC37F6EE054c2da818fAc9",
+        "ESCROW_ADDRESS": "0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4",
         "RPC_URL": "https://rpc.mainnet.arc.io",
         "APP_URL": "https://bofi.live",
         "MAX_DEPOSIT_USDC": "5"
@@ -126,7 +126,7 @@ The App's "Bona Fide" check on a PR, and its comment on a PR or issue, end with 
 show, for agents:
 
 ```html
-<!-- bona-fide:deposit-request {"v":1,"chainId":5042,"escrow":"0xe2fe798427CFb43134FC37F6EE054c2da818fAc9","repo":"acme/widgets","kind":"pr","number":128,"amount":"1000000","depositUrl":"https://bofi.live/deposit?repo=acme%2Fwidgets&kind=pr&number=128","llmsTxtUrl":"https://bofi.live/llms.txt"} -->
+<!-- bona-fide:deposit-request {"v":1,"chainId":5042,"escrow":"0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4","repo":"acme/widgets","kind":"pr","number":128,"amount":"1000000","depositUrl":"https://bofi.live/deposit?repo=acme%2Fwidgets&kind=pr&number=128","llmsTxtUrl":"https://bofi.live/llms.txt"} -->
 ```
 
 Read it from the check run's `output.summary` or the comment's `body` through GitHub's API, with
@@ -159,7 +159,8 @@ The agent signs once, and the Bona Fide App submits the Deposit and pays its gas
    waits for the Deposit on-chain and returns the transaction.
 
 The signature is valid for 10 minutes and pays only this PR's or issue's Deposit, once. If the
-repo's amount changes before it is submitted, the App refuses it; prepare and sign again.
+repo's terms (the amount, the forfeit share, the Timeout or the Maintainer) change before it is submitted, the
+App refuses it; read the rules, then prepare and sign again.
 
 A smart-account wallet must already be deployed to sign, and an EOA with an EIP-7702 delegation can
 sign only if its delegate supports ERC-1271. Otherwise, use the two transactions path.
@@ -170,7 +171,8 @@ For agents that send their own transactions, `prepare_two_step_deposit(repo, kin
 returns two, each as calldata (`to`, `data`) and as a `circle wallet execute` command:
 
 1. an approve that lets the escrow take exactly the Deposit;
-2. the deposit itself.
+2. the deposit itself, which names the hash of the terms it was prepared under: if the repo's terms change
+   before it is sent, it reverts with `TermsChanged()` and nothing moves.
 
 Send them from `from`, in that order.
 
@@ -236,13 +238,16 @@ logs since the factory was deployed; the repo's page on the Bona Fide site does 
   "validAfter": "0",
   "validBefore": "1790000000",
   "salt": "0x…",
+  "termsHash": "0x…",
   "signature": "0x…"
 }
 ```
 
 `value` is in USDC base units (6 decimals); `validAfter` and `validBefore` are Unix times in seconds.
 The signature is over USDC's `ReceiveWithAuthorization` with `to` = the escrow and
-`nonce = authorizationNonce(key, salt)`; `prepare_signed_deposit` builds it.
+`nonce = authorizationNonce(key, termsHash, salt)`, where `termsHash` hashes the repo's Maintainer, forfeit
+share, Timeout and amount; `prepare_signed_deposit` builds it, and `get_deposit_rules` shows the `termsHash` of
+the active Binding.
 
 | Status | `code` | Meaning |
 |---|---|---|
@@ -251,6 +256,7 @@ The signature is over USDC's `ReceiveWithAuthorization` with `to` = the escrow a
 | 404 | `not-served` | This App doesn't relay Deposits |
 | 409 | `inactive` | The repo isn't active |
 | 409 | `amount-changed` | The amount is now `amount`: sign again for it |
+| 409 | `terms-changed` | The repo's terms changed since you signed: read them again, then sign again |
 | 409 | `already-deposited` | The item already has a Deposit, from `depositor` |
 | 409 | `in-flight` | A Deposit for the item is being relayed right now |
 | 413 | `too-large` | The body is over 16 KiB |

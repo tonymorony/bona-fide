@@ -4,12 +4,12 @@
 
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { createPublicClient, http } from "viem";
-import { loadConfig, type Config } from "./config.ts";
+import { configFromEnv, type Config } from "./config.ts";
 import { createServer } from "./server.ts";
 
 let config: Config;
 try {
-  config = loadConfig(process.env);
+  config = await configFromEnv(process.env);
 } catch (error) {
   console.error((error as Error).message);
   process.exit(1);

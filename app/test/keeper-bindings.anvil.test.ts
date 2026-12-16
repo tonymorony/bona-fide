@@ -160,6 +160,23 @@ test("the same proof sent twice proposes once, so the delay doesn't restart", as
   expect(await anvil.client.getTransactionCount({ address: anvil.keeper })).toBe(sent);
 }, 30_000);
 
+test("a proof for the Binding whose week to be activated has passed proposes it again", async () => {
+  const repo = "octo/bind-expired";
+  const { post } = installedWith(repo, `maintainer: "${anvil.maintainer}"\n`);
+  const signed = await proof(repo, anvil.maintainer);
+  const first = (await (await post("/binding-proof", signed))?.json()) as { effectiveAt: number };
+  await anvil.mine(1, Number(anvil.bindingDelay) + 7 * 86_400 + 60);
+
+  const again = (await (await post("/binding-proof", await proof(repo, anvil.maintainer)))?.json()) as {
+    status: string;
+    effectiveAt: number;
+  };
+
+  expect(again.status).toBe("proposed");
+  expect(again.effectiveAt).toBeGreaterThan(first.effectiveAt);
+  expect((await pendingConfig(repo)).effectiveAt).toBe(BigInt(again.effectiveAt));
+}, 30_000);
+
 // The Keeper pays for each proposal, and each change to bona-fide.yml could ask for another.
 test("within the hour after a proposal, a changed bona-fide.yml isn't proposed, and the one proposed still answers", async () => {
   const repo = "octo/bind-churn";

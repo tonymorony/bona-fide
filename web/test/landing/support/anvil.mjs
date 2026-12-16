@@ -1,4 +1,4 @@
-// A local anvil chain with the real BonaFideEscrow and CharityRouter, deployed from the Foundry
+// A local anvil chain with the real BonaFideEscrowV2 and CharityRouter, deployed from the Foundry
 // artifacts. Transactions come from anvil's unlocked dev accounts through eth_sendTransaction, and
 // the Maintainer signs through eth_signTypedData_v4, so no keys appear here.
 
@@ -86,7 +86,7 @@ export async function startChain({ chainId = 5042002 } = {}) {
 
   const [deployer, keeper, contributor, maintainer] = await rpc("eth_accounts");
   const artifacts = Object.fromEntries(
-    ["MockUSDC", "MockTokenMessengerV2", "CharityRouter", "BonaFideEscrow"].map((name) => [name, artifact(name)]),
+    ["MockUSDC", "MockTokenMessengerV2", "CharityRouter", "BonaFideEscrowV2"].map((name) => [name, artifact(name)]),
   );
   const data = (contract, signature, ...args) => `0x${artifacts[contract].selectors[signature]}${words(...args)}`;
 
@@ -115,7 +115,7 @@ export async function startChain({ chainId = 5042002 } = {}) {
   const escrowReceipt = await transact(
     deployer,
     null,
-    artifacts.BonaFideEscrow.bytecode + words(usdc, keeper, router, BINDING_DELAY, 50_000_000),
+    artifacts.BonaFideEscrowV2.bytecode + words(usdc, keeper, router, BINDING_DELAY, 50_000_000),
   );
   const escrow = escrowReceipt.contractAddress;
   const escrowFromBlock = Number(escrowReceipt.blockNumber);
@@ -124,7 +124,7 @@ export async function startChain({ chainId = 5042002 } = {}) {
 
   const read = (to, input) => rpc("eth_call", [{ to, data: input }, "latest"]);
   const keyOf = (repo, kind, number) =>
-    read(escrow, data("BonaFideEscrow", "keyOf(bytes32,uint8,uint64)", repo, kind, number));
+    read(escrow, data("BonaFideEscrowV2", "keyOf(bytes32,uint8,uint64)", repo, kind, number));
 
   return {
     url,
@@ -163,7 +163,7 @@ export async function startChain({ chainId = 5042002 } = {}) {
         keeper,
         escrow,
         data(
-          "BonaFideEscrow",
+          "BonaFideEscrowV2",
           "proposeRepo(bytes32,address,uint16,uint32,uint256)",
           repo,
           maintainer,
@@ -174,22 +174,27 @@ export async function startChain({ chainId = 5042002 } = {}) {
       );
       await rpc("evm_increaseTime", [BINDING_DELAY]);
       await rpc("evm_mine");
-      await transact(keeper, escrow, data("BonaFideEscrow", "activateRepo(bytes32)", repo));
+      await transact(keeper, escrow, data("BonaFideEscrowV2", "activateRepo(bytes32)", repo));
     },
 
     /** Deposits as the Contributor, and returns the Deposit's key. */
     async deposit(repo, kind, number) {
-      await transact(contributor, escrow, data("BonaFideEscrow", "deposit(bytes32,uint8,uint64)", repo, kind, number));
+      const terms = await read(escrow, data("BonaFideEscrowV2", "activeTermsHash(bytes32)", repo));
+      await transact(
+        contributor,
+        escrow,
+        data("BonaFideEscrowV2", "deposit(bytes32,uint8,uint64,bytes32)", repo, kind, number, terms),
+      );
       return keyOf(repo, kind, number);
     },
 
     async refund(key) {
-      await transact(keeper, escrow, data("BonaFideEscrow", "refund(bytes32)", key));
+      await transact(keeper, escrow, data("BonaFideEscrowV2", "refund(bytes32)", key));
     },
 
     /** Forfeits a Deposit with the Maintainer's EIP-712 signature, relayed by another account. */
     async forfeit(key) {
-      const record = await read(escrow, data("BonaFideEscrow", "depositOf(bytes32)", key));
+      const record = await read(escrow, data("BonaFideEscrowV2", "depositOf(bytes32)", key));
       const serial = BigInt(`0x${record.slice(2 + 64 * 5, 2 + 64 * 6)}`);
       const { timestamp } = await rpc("eth_getBlockByNumber", ["latest", false]);
       const sigDeadline = BigInt(timestamp) + 3600n;
@@ -216,7 +221,7 @@ export async function startChain({ chainId = 5042002 } = {}) {
       await transact(
         deployer,
         escrow,
-        `0x${artifacts.BonaFideEscrow.selectors["forfeit(bytes32,uint256,bytes)"]}${words(key, sigDeadline, 0x60, signature.length / 2)}${padded}`,
+        `0x${artifacts.BonaFideEscrowV2.selectors["forfeit(bytes32,uint256,bytes)"]}${words(key, sigDeadline, 0x60, signature.length / 2)}${padded}`,
       );
     },
 

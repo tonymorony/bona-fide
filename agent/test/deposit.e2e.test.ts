@@ -109,3 +109,21 @@ test("the MCP server refuses to prepare a Deposit above MAX_DEPOSIT_USDC", async
   expect(prepared.isError).toBe(true);
   expect(textOf(prepared)).toContain("above your limit of 5 USDC");
 }, 60_000);
+
+test("a signature for terms the repo has since changed is refused, and the agent is told to read them and sign again", async () => {
+  const repo = "octo/agent-e2e-terms";
+  await chain.bind(repo);
+  const { key, account } = await chain.contributor();
+  const signed = await prepareAndSign(key, account.address, repo, 8);
+  await chain.bind(repo, 1_000_000n, undefined, 2500);
+
+  const submitted = await call("submit_signed_deposit", signed);
+
+  expect(submitted.isError).toBe(true);
+  expect(textOf(submitted)).toContain("terms for octo/agent-e2e-terms changed");
+  expect(textOf(submitted)).toContain("get_deposit_rules");
+  const rules = await call("get_deposit_rules", { repo, kind: "pr", number: 8 });
+  expect(rules.structuredContent).toMatchObject({ activeDeposit: null, binding: { forfeitPercent: 25 } });
+  const again = await prepareAndSign(key, account.address, repo, 8);
+  expect((await call("submit_signed_deposit", again)).isError).toBeFalsy();
+}, 60_000);

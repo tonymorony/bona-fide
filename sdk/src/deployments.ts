@@ -1,4 +1,4 @@
-import { defineChain, type Address } from "viem";
+import { defineChain, type Address, type Chain } from "viem";
 import { ARC_USDC } from "./usdc.ts";
 
 /** Where Bona Fide's contracts live on one network. */
@@ -31,8 +31,8 @@ export const arcMainnet = {
   rpcUrl: "https://rpc.mainnet.arc.io",
   explorerUrl: "https://explorer.arc.io",
   usdc: ARC_USDC,
-  escrow: "0xe2fe798427CFb43134FC37F6EE054c2da818fAc9",
-  escrowFromBlock: 24_583_718,
+  escrow: "0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4",
+  escrowFromBlock: 36_513_514,
   router: "0xe36fe5152C6A54946b15df3fEBDc068AF48581dc",
   bountyFactory: "0xEda45D2931B1A36D5920edefA621Ff5533c98C42",
   bountyFactoryFromBlock: 26_294_417,
@@ -46,15 +46,15 @@ export const arcTestnet = {
   rpcUrl: "https://rpc.testnet.arc.io",
   explorerUrl: "https://explorer.testnet.arc.io",
   usdc: ARC_USDC,
-  escrow: "0x05283F2c7D94D66669227Cecf75abBbd024771A7",
-  escrowFromBlock: 64_367_399,
+  escrow: "0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4",
+  escrowFromBlock: 77_483_070,
   router: "0xae079DC6536c270d2743c0721cfC41c94E12ca9f",
   bountyFactory: "",
   bountyFactoryFromBlock: 0,
 } as const satisfies Deployment;
 
 /** The network as viem's chain: USDC is Arc's gas token, with 18 decimals. */
-export function chainOf(network: Pick<Deployment, "chainId" | "name" | "rpcUrl" | "explorerUrl" | "testnet">) {
+export function chainOf(network: Pick<Deployment, "chainId" | "name" | "rpcUrl" | "explorerUrl" | "testnet">): Chain {
   return defineChain({
     id: network.chainId,
     name: network.name,

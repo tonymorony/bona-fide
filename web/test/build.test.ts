@@ -168,15 +168,43 @@ test("testnet pages send Forfeits to the test recipient, and mainnet pages to Pr
   expect(mainnetText[0]).not.toContain(">Testnet<");
 }, 60_000);
 
-test("mainnet's deposit page says how to get USDC on Arc, with the card button marked as coming", async () => {
+test("mainnet's deposit page says how to get USDC on Arc, with no button for what it can't do yet", async () => {
   const main = await (await built(mainnet, false)).page("deposit.html");
   const test = await (await built(testnet, false)).page("deposit.html");
 
-  expect(main).toMatch(/<button class="btn secondary block" type="button" disabled>Buy USDC with a card: coming soon</);
-  expect(main).toMatch(/withdraw USDC from an exchange on the Arc network/);
-  expect(main).toContain('<a href="https://portal.arc.io" target="_blank" rel="noopener">Arc Portal</a>');
+  expect(main).not.toContain("Buy USDC with a card");
+  expect(main).toMatch(
+    /Withdraw USDC from an exchange on the Arc network, or bring it from another chain\s+in\s+<a href="https:\/\/portal\.arc\.io" target="_blank" rel="noopener">Arc Portal<\/a>\./,
+  );
   expect(test).not.toContain("Buy USDC with a card");
   expect(test).toContain("Get test USDC");
+}, 60_000);
+
+test("the verdict page calls what the Maintainer signs a Forfeit, in its text and its script's messages", async () => {
+  const { page, outDir } = await built(mainnet, false);
+  const html = await page("verdict.html");
+  const script = /<script type="module" src="([^"]+)"/.exec(html)![1]!;
+  const code = await readFile(join(outDir, script), "utf8");
+  const text = html
+    .replace(/<script[\s\S]*?<\/script>/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ");
+
+  expect(text).not.toMatch(/\bverdicts?\b/i);
+  expect(text).toContain("The Forfeit is signed for Arc.");
+  expect(text).toContain("can sign the Forfeit for this Deposit.");
+  expect(text).toContain("Sending your Forfeit");
+  for (const words of [
+    "This wallet can't sign the Forfeit yet",
+    "Bona Fide didn't send the Forfeit",
+    "Forfeit not sent yet",
+    "Bona Fide paused Forfeits for this Deposit after one failed on-chain. Nothing was forfeited.",
+    "The Forfeit failed on-chain",
+    "Forfeit not sent",
+  ]) {
+    expect(code).toContain(words);
+  }
+  expect(code).not.toMatch(/the verdict|Verdict not sent|paused verdicts/);
 }, 60_000);
 
 test("the mark in the top bar comes from web/brand, and is the landing page's seal", async () => {
