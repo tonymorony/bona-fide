@@ -88,11 +88,12 @@ nothing is pending or its `effectiveAt` is still far away. The same goes for a o
 
 ## BonaFideEscrowV2
 
-**Not yet deployed.** The next escrow, in `src/BonaFideEscrowV2.sol`, written next to the deployed one. The App,
-the pages and the agent keep using the deployed escrow until V2 is on Arc and a later change switches them.
-`src/BonaFideEscrow.sol` is still the deployed source, byte for byte.
+**Deployed** on Arc and Arc Testnet at `0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4` (block 36,513,514 on Arc,
+77,483,070 on Arc Testnet; see [Deployments](#deployments)), verified on Sourcify with an exact match on both
+chains. The App, the pages, the agent and the SDK use it. `src/BonaFideEscrow.sol` is the source of the retired v1
+escrow, byte for byte; sections above that say "the deployed escrow" describe v1.
 
-V2 is the deployed escrow plus these changes. The EIP-712 domain (`"BonaFide"`, `"1"`), `FORFEIT_TYPEHASH`,
+V2 is v1 plus these changes. The EIP-712 domain (`"BonaFide"`, `"1"`), `FORFEIT_TYPEHASH`,
 `keyOf`, the events, the other errors and the eight guarantees above are the same, except guarantee 7. In V2 it reads: a new or
 changed repo config takes effect only `bindingDelay` after it is proposed, and anyone may activate it from
 `effectiveAt` until `BINDING_EXPIRY` (7 days) after. `pendingConfig` still returns an expired Binding, so a caller
@@ -382,10 +383,12 @@ FOUNDRY_INVARIANT_RUNS=10000 forge test --match-path 'test/invariant/*'   # deep
 
 | Network | Escrow | Forfeit router | Binding delay | Forfeits go to |
 |---|---|---|---|---|
-| Arc (chain 5042) | [`0xe2fe798427CFb43134FC37F6EE054c2da818fAc9`](https://explorer.arc.io/address/0xe2fe798427CFb43134FC37F6EE054c2da818fAc9) | [`0xe36fe5152C6A54946b15df3fEBDc068AF48581dc`](https://explorer.arc.io/address/0xe36fe5152C6A54946b15df3fEBDc068AF48581dc) | 1 hour | Protocol Guild's vest on Base |
-| Arc Testnet (chain 5042002) | [`0x05283F2c7D94D66669227Cecf75abBbd024771A7`](https://explorer.testnet.arc.io/address/0x05283F2c7D94D66669227Cecf75abBbd024771A7) | [`0xae079DC6536c270d2743c0721cfC41c94E12ca9f`](https://explorer.testnet.arc.io/address/0xae079DC6536c270d2743c0721cfC41c94E12ca9f) | 1 hour | A test address on Base Sepolia |
+| Arc (chain 5042) | [`0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4`](https://explorer.arc.io/address/0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4), `BonaFideEscrowV2`, block 36,513,514 | [`0xe36fe5152C6A54946b15df3fEBDc068AF48581dc`](https://explorer.arc.io/address/0xe36fe5152C6A54946b15df3fEBDc068AF48581dc) | 24 hours | Protocol Guild's vest on Base |
+| Arc Testnet (chain 5042002) | [`0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4`](https://explorer.testnet.arc.io/address/0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4), `BonaFideEscrowV2`, block 77,483,070 | [`0xae079DC6536c270d2743c0721cfC41c94E12ca9f`](https://explorer.testnet.arc.io/address/0xae079DC6536c270d2743c0721cfC41c94E12ca9f) | 24 hours | A test address on Base Sepolia |
+| Arc (chain 5042), retired | [`0xe2fe798427CFb43134FC37F6EE054c2da818fAc9`](https://explorer.arc.io/address/0xe2fe798427CFb43134FC37F6EE054c2da818fAc9), `BonaFideEscrow` (v1) | the same router | 1 hour | The same |
+| Arc Testnet, retired | [`0x05283F2c7D94D66669227Cecf75abBbd024771A7`](https://explorer.testnet.arc.io/address/0x05283F2c7D94D66669227Cecf75abBbd024771A7), `BonaFideEscrow` (v1) | the same router | 1 hour | The same |
 
-Both escrows take Deposits of at most 50 USDC. The mainnet pair was deployed in blocks 24,583,717 and 24,583,718.
+Every escrow takes Deposits of at most 50 USDC. V2's Binding delay is 24 hours on both networks. The router is shared by v1 and V2: the mainnet router was deployed in block 24,583,717 and the retired v1 escrow in block 24,583,718. The mainnet v1 escrow holds no USDC and no active Deposit.
 
 The Bounty wallet factory is on Arc at
 [`0xEda45D2931B1A36D5920edefA621Ff5533c98C42`](https://explorer.arc.io/address/0xEda45D2931B1A36D5920edefA621Ff5533c98C42),

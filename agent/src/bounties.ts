@@ -1,6 +1,6 @@
 import {
   createBountyWalletReader,
-  escrowAbi,
+  escrowV2Abi,
   keeperLimitFor,
   payeeLine,
   payeeProblem,
@@ -75,7 +75,7 @@ export function createBounties({ client, escrow, bountyFactory = null, explorerU
     const payeeOf = (problem: string | null) => named && { address: named, line: payeeLine(named), problem };
     const active = await client.readContract({
       address: escrow,
-      abi: escrowAbi,
+      abi: escrowV2Abi,
       functionName: "activeConfig",
       args: [repoId],
     });

@@ -163,7 +163,7 @@ test("typed data goes to the wallet as eth_signTypedData_v4, and the signature r
   const signer = privateKeyToAccount(generatePrivateKey());
   const typedData = forfeitVerdict({
     chainId: 5042002,
-    escrow: "0x05283F2c7D94D66669227Cecf75abBbd024771A7",
+    escrow: "0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4",
     key: `0x${"12".repeat(32)}`,
     serial: 41n,
     sigDeadline: 1_790_000_000n,

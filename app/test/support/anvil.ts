@@ -41,7 +41,7 @@ export function buildContracts(): void {
 // a test makes polls fast.
 export const POLLING_INTERVAL = 50;
 
-// A local anvil chain with MockUSDC and the real BonaFideEscrow, deployed from the Foundry artifacts.
+// A local anvil chain with MockUSDC and the real BonaFideEscrowV2, deployed from the Foundry artifacts.
 // Transactions come from anvil's unlocked dev accounts through eth_sendTransaction: no keys here.
 // `keeper` replaces the Keeper, such as with a key a test generated; it is impersonated so these
 // helpers can send as it too. `blocksBefore` empty blocks come before the deploy, as on a real chain.
@@ -71,7 +71,7 @@ export async function startAnvil({
     await test.setBalance({ address: keeperOverride, value: 10n ** 20n });
   }
   const usdcArtifact = artifact("MockUSDC");
-  const escrowArtifact = artifact("BonaFideEscrow");
+  const escrowArtifact = artifact("BonaFideEscrowV2");
 
   async function send(from: Address, address: Address, abi: Abi, functionName: string, args: unknown[]) {
     const hash = await wallet.writeContract({ account: from, chain: foundry, address, abi, functionName, args });
@@ -115,10 +115,21 @@ export async function startAnvil({
     return new Date(Number(block.timestamp) * 1000);
   }
 
+  /** The hash of the repo's active terms, which a Deposit commits to. */
+  async function activeTermsHash(repo: string): Promise<Hex> {
+    return (await client.readContract({
+      address: escrow,
+      abi: escrowArtifact.abi,
+      functionName: "activeTermsHash",
+      args: [repoIdOf(repo)],
+    })) as Hex;
+  }
+
   return {
     url,
     client,
     escrow,
+    activeTermsHash,
     escrowAbi: escrowArtifact.abi,
     deployBlock,
     bindingDelaySeconds: Number(BINDING_DELAY),
@@ -151,6 +162,7 @@ export async function startAnvil({
         repoIdOf(repo),
         kindCode(kind),
         BigInt(number),
+        await activeTermsHash(repo),
       ]);
       const block = await client.getBlock({ blockNumber: receipt.blockNumber });
       return { at: new Date(Number(block.timestamp) * 1000), txHash: receipt.transactionHash };

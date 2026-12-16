@@ -1,4 +1,4 @@
-import { escrowAbi, KINDS, routerAbi, type Kind } from "@bona-fide/sdk";
+import { escrowV2Abi, KINDS, routerAbi, type Kind } from "@bona-fide/sdk";
 import type { Address, Hex, PublicClient } from "viem";
 import type { LiveNetwork } from "./network.ts";
 
@@ -7,7 +7,7 @@ export const LOG_RANGE = 10_000;
 const ATTEMPTS = 3;
 
 const EVENTS = [
-  ...escrowAbi.filter((item) => item.type === "event"),
+  ...escrowV2Abi.filter((item) => item.type === "event"),
   ...routerAbi.filter((item) => item.type === "event"),
 ];
 

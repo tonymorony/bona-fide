@@ -22,8 +22,19 @@ export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** The body of POST /relay/deposit for an authorization built with the same terms. */
 export function depositRelayBody(terms: SignedDepositTerms, signature: Hex): Wire<SignedDeposit> {
-  const { repo, kind, number, from, value, validBefore, salt } = terms;
-  return relayDepositRoute.encode({ repo, kind, number, from, value, validAfter: 0n, validBefore, salt, signature });
+  const { repo, kind, number, from, value, validBefore, salt, termsHash } = terms;
+  return relayDepositRoute.encode({
+    repo,
+    kind,
+    number,
+    from,
+    value,
+    validAfter: 0n,
+    validBefore,
+    salt,
+    termsHash,
+    signature,
+  });
 }
 
 /** The body of POST /forfeit. */
@@ -101,6 +112,8 @@ export type RelayOutcome =
   | { kind: "deposited"; txHash: Hex }
   /** The repo's amount changed since the page read it: sign again for the new amount. */
   | { kind: "amount-changed"; amount: bigint }
+  /** The repo's terms changed since the page read them, and the signature commits to the old ones: read them again. */
+  | { kind: "terms-changed" }
   | { kind: "already-paid"; depositor: Address }
   /** The repo isn't active, or a Deposit for the item is being relayed: read the chain again. */
   | { kind: "conflict"; message: string }
@@ -129,6 +142,7 @@ export async function relayDeposit(body: Wire<SignedDeposit>, fetch: Fetch): Pro
   if (status === 200 && deposited) return { kind: "deposited", txHash: deposited.txHash };
   if (status === 409) {
     if (code === "amount-changed" && refusal.amount !== null) return { kind: "amount-changed", amount: refusal.amount };
+    if (code === "terms-changed") return { kind: "terms-changed" };
     if (code === "already-deposited" && refusal.depositor) {
       return { kind: "already-paid", depositor: refusal.depositor };
     }

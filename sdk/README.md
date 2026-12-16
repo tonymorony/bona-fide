@@ -23,10 +23,11 @@ import its TypeScript source directly.
 
 | Export | What it is |
 |---|---|
-| `escrowAbi`, `routerAbi`, `bountyFactoryAbi`, `bountyWalletAbi` | Each contract's whole ABI, generated from the Foundry artifacts, so viem infers every argument and result |
+| `escrowV2Abi`, `routerAbi`, `bountyFactoryAbi`, `bountyWalletAbi` | Each contract's whole ABI, generated from the Foundry artifacts, so viem infers every argument and result |
+| `escrowAbi` | The ABI of the retired v1 escrow, kept for reading its history. Everything else uses `escrowV2Abi` |
 | `usdcAbi`, `ARC_USDC`, `USDC_DECIMALS` | The parts of Arc's USDC the flows use |
 | `arcMainnet`, `arcTestnet`, `chainOf` | Each network's addresses, deploy blocks, RPC and explorer, and the network as a viem chain |
-| `repoIdOf`, `keyOf`, `KINDS`, `kindCode`, `authorizationNonce` | The ids the contracts compute: a repo's id, a PR's or issue's Deposit key, and the nonce that ties a USDC authorization to one key |
+| `repoIdOf`, `keyOf`, `KINDS`, `kindCode`, `termsHash`, `authorizationNonce` | The ids the contracts compute: a repo's id, a PR's or issue's Deposit key, the hash of a Binding's terms, and the nonce that ties a USDC authorization to one key and one set of terms |
 | `depositAuthorization`, `forfeitVerdict`, `bindingProof`, `payoutSignature`, `bountyFundAuthorization` | Typed data for each signature, ready for viem's `signTypedData` or `hashTypedData` |
 | `escrowDomain`, `usdcDomain`, `bountyDomain` and the `*_TYPES` | Their EIP-712 domains and types, for other signers |
 | `isValidSignatureNow` | The contracts' own signature check: ECDSA for a plain wallet, ERC-1271 for a smart account |
@@ -41,13 +42,13 @@ import its TypeScript source directly.
 
 ```ts
 import { createPublicClient, http } from "viem";
-import { arcMainnet, chainOf, DEPOSIT_STATUSES, escrowAbi, keyOf, repoIdOf } from "@bona-fide/sdk";
+import { arcMainnet, chainOf, DEPOSIT_STATUSES, escrowV2Abi, keyOf, repoIdOf } from "@bona-fide/sdk";
 
 const client = createPublicClient({ chain: chainOf(arcMainnet), transport: http() });
 
 const deposit = await client.readContract({
   address: arcMainnet.escrow,
-  abi: escrowAbi,
+  abi: escrowV2Abi,
   functionName: "depositOf",
   args: [keyOf(repoIdOf("tonymorony/lottie-squeeze"), "pr", 1)],
 });
@@ -55,22 +56,25 @@ console.log(DEPOSIT_STATUSES[deposit.status], deposit.amount, deposit.depositor)
 ```
 
 `activeConfig(repoId)` gives the repo's Binding: the Maintainer, the amount, the forfeit share and
-the Timeout. An all-zero answer means the repo has none.
+the Timeout. An all-zero answer means the repo has none. `termsHash(maintainer, forfeitBps, timeout, amount)` hashes
+those four as the escrow does; a Deposit commits to that hash.
 
 ## Sign a one-signature Deposit
 
 The Contributor signs USDC's `ReceiveWithAuthorization` once. Anyone can then submit it with the
 escrow's `depositWithAuthorization`, so the Contributor pays no gas. The nonce binds the signature
-to one PR or issue: submitted for any other, it fails.
+to one PR or issue and to the terms the Contributor was shown: submitted for any other item, or after the repo's
+terms changed, it fails. Hash the terms you showed with `termsHash`; don't ask an RPC for `activeTermsHash`.
 
 ```ts
 import { createWalletClient, custom, toHex } from "viem";
 import "viem/window"; // types window.ethereum
-import { arcMainnet, chainOf, depositAuthorization, escrowAbi, kindCode, repoIdOf } from "@bona-fide/sdk";
+import { arcMainnet, chainOf, depositAuthorization, escrowV2Abi, kindCode, repoIdOf, termsHash } from "@bona-fide/sdk";
 
 const wallet = createWalletClient({ chain: chainOf(arcMainnet), transport: custom(window.ethereum!) });
 const [from] = await wallet.requestAddresses();
 
+const maintainer = "0x…"; // from activeConfig(repoId), as shown to the Contributor
 const salt = toHex(crypto.getRandomValues(new Uint8Array(32)));
 const validBefore = BigInt(Math.floor(Date.now() / 1000) + 600);
 const typedData = depositAuthorization({
@@ -82,6 +86,7 @@ const typedData = depositAuthorization({
   number: 42,
   from: from!,
   value: 1_000_000n, // the repo's active amount: 1 USDC
+  termsHash: termsHash(maintainer, 5000, 7 * 86_400, 1_000_000n), // the Binding the Contributor was shown
   salt,
   validBefore,
 });
@@ -91,7 +96,7 @@ const signature = await wallet.signTypedData({ account: from!, ...typedData });
 await wallet.writeContract({
   account: from!,
   address: arcMainnet.escrow,
-  abi: escrowAbi,
+  abi: escrowV2Abi,
   functionName: "depositWithAuthorization",
   args: [repoIdOf("owner/name"), kindCode("pr"), 42n, from!, 0n, validBefore, salt, signature],
 });
@@ -125,7 +130,7 @@ import { getAbiItem } from "viem";
 
 const deposits = await client.getLogs({
   address: arcMainnet.escrow,
-  event: getAbiItem({ abi: escrowAbi, name: "Deposited" }),
+  event: getAbiItem({ abi: escrowV2Abi, name: "Deposited" }),
   fromBlock: BigInt(arcMainnet.escrowFromBlock),
 });
 ```

@@ -1,9 +1,10 @@
 import {
   depositAuthorization,
-  escrowAbi,
+  escrowV2Abi,
   keyOf,
   kindCode,
   repoIdOf,
+  termsHash,
   usdcAbi,
   type SignedDepositTerms,
 } from "@bona-fide/sdk";
@@ -76,6 +77,7 @@ let txHash: Hex | null = null;
 let approveTx: Hex | null = null;
 let approvedBefore = false;
 let amountChanged = false;
+let termsChanged = false;
 let relayOn = true;
 let stillChecking = true;
 const notes = { ready: "", twoStep: "", network: "", refund: "" };
@@ -89,6 +91,11 @@ const session = startSession(() => {
   paint();
   void loadBalance();
 });
+
+/** The hash of the terms the page shows, which a Deposit commits to: the escrow refuses it under any others. */
+function hashOf(active: Terms): Hex {
+  return termsHash(active.maintainer, active.forfeitBps, active.timeoutSeconds, active.amount);
+}
 
 /** The terms the rules show: the active ones, or the ones about to start. */
 function shownTerms(): Terms | null {
@@ -163,6 +170,7 @@ function paint(): void {
   }
   view.flags["approved-before"] = approvedBefore;
   view.flags["amount-changed"] = amountChanged;
+  view.flags["terms-changed"] = termsChanged;
   view.flags.relay = relayOn;
   view.flags["still-checking"] = stillChecking;
   view.flags["gave-up"] = !stillChecking;
@@ -239,6 +247,7 @@ async function signAndDeposit(): Promise<void> {
   const run = ++attempt;
   notes.ready = "";
   amountChanged = false;
+  termsChanged = false;
   const deposit: SignedDepositTerms = {
     chainId: network.chainId,
     usdc: network.usdc,
@@ -248,6 +257,7 @@ async function signAndDeposit(): Promise<void> {
     number: item.number,
     from: account,
     value: active.amount,
+    termsHash: hashOf(active),
     salt: randomBytes32(),
     validBefore: unixSeconds(await reader.now().catch(() => new Date())) + BigInt(WINDOWS.deposit),
   };
@@ -275,6 +285,16 @@ async function signAndDeposit(): Promise<void> {
   await settleRelay(await relayDeposit(depositRelayBody(deposit, signature), pageFetch));
 }
 
+/** The repo's terms changed since the page read them: read them again, and ask the Contributor to review them. */
+async function reviewTerms(): Promise<void> {
+  await load();
+  termsChanged = true;
+  phase = "idle";
+  problem = null;
+  await loadBalance();
+  paint();
+}
+
 async function settleRelay(outcome: Awaited<ReturnType<typeof relayDeposit>>): Promise<void> {
   const noUsdcLeft = "Nothing was paid, and no USDC left your wallet.";
   switch (outcome.kind) {
@@ -286,6 +306,8 @@ async function settleRelay(outcome: Awaited<ReturnType<typeof relayDeposit>>): P
       phase = "idle";
       await loadBalance();
       return paint();
+    case "terms-changed":
+      return reviewTerms();
     case "already-paid":
       phase = "idle";
       return load();
@@ -407,6 +429,7 @@ async function startTwoStep(): Promise<void> {
   problem = null;
   approveTx = null;
   approvedBefore = false;
+  termsChanged = false;
   notes.twoStep = "";
   if (!(await readyWallet(session, (note) => ((notes.ready = note), paint())))) return;
   phase = "two-step-approve";
@@ -435,9 +458,9 @@ async function sendStep(action: "approve" | "deposit"): Promise<void> {
         } as const)
       : ({
           address: network.escrow,
-          abi: escrowAbi,
+          abi: escrowV2Abi,
           functionName: "deposit",
-          args: [repoId!, kindCode(item.kind), BigInt(item.number)],
+          args: [repoId!, kindCode(item.kind), BigInt(item.number), hashOf(active)],
         } as const);
   busy.add(action);
   notes.twoStep = "";
@@ -463,7 +486,7 @@ async function sendStep(action: "approve" | "deposit"): Promise<void> {
       phase = "two-step-deposit";
       return paint();
     }
-    const [made] = parseEventLogs({ abi: escrowAbi, logs: receipt.logs, eventName: "Deposited" });
+    const [made] = parseEventLogs({ abi: escrowV2Abi, logs: receipt.logs, eventName: "Deposited" });
     // eslint-disable-next-line @typescript-eslint/return-await -- returned without await on purpose: the Deposit is mined by here, so an error from paint() in confirmed() must not reach this catch and show "Your wallet couldn't send the Deposit"; review-by: 2027-04-18
     return confirmed(made?.transactionHash ?? hash);
   } catch (error) {
@@ -476,6 +499,11 @@ async function sendStep(action: "approve" | "deposit"): Promise<void> {
 async function stepRefused(action: "approve" | "deposit", reason: string | null): Promise<void> {
   await load();
   if (current?.status === "active" || !terms?.active) {
+    phase = "idle";
+    return paint();
+  }
+  if (action === "deposit" && reason === "TermsChanged") {
+    termsChanged = true;
     phase = "idle";
     return paint();
   }
@@ -499,7 +527,7 @@ async function refund(): Promise<void> {
   if (!current || busy.has("refund")) return;
   if (!(await readyWallet(session, (note) => ((notes.refund = note), paint())))) return;
   const account = session.account!;
-  const call = { address: network.escrow, abi: escrowAbi, functionName: "refund", args: [key!] } as const;
+  const call = { address: network.escrow, abi: escrowV2Abi, functionName: "refund", args: [key!] } as const;
   busy.add("refund");
   notes.refund = "";
   paint();

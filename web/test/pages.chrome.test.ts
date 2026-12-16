@@ -343,6 +343,56 @@ test("the deposit page pays with two transactions from the Contributor's own wal
   await page.close();
 }, 60_000);
 
+// The Contributor agrees to the terms the page shows, and the Deposit commits to them: terms changed since
+// the page read them stop the Deposit, whichever way it is paid, and the page says to review them again.
+test("terms that change after the page read them stop the one-signature Deposit, which says to review them", async () => {
+  const repo = "acme/shifting";
+  await stack.bind(repo, { forfeitBps: 5000 });
+  const contributor = await stack.account(3_000_000n);
+  const { page, wallet } = await walletPage(contributor);
+  await page.open(site.url("deposit.html?repo=acme/shifting&kind=pr&number=30"));
+  await connect(page, "ready");
+  await stack.bind(repo, { forfeitBps: 2500 });
+
+  await page.click('[data-action="sign"]');
+  await page.waitFor(`/terms changed/i.test(document.body.innerText)`, "the terms-changed message");
+  await page.waitForState("ready");
+  await frame(page, "deposit-terms-changed-1280");
+
+  expect(await page.text()).toMatch(/This page now shows the new terms\. Review them, then sign again/);
+  expect((await stack.depositOf(repo, "pr", 30)).status).toBe(0);
+  expect(await stack.usdcBalance(contributor.address)).toBe(3_000_000n);
+  await page.click('[data-action="sign"]');
+  await page.waitForState("confirmed", 30_000);
+  expect(await stack.depositOf(repo, "pr", 30)).toMatchObject({ status: 1, depositor: contributor.address });
+  expect(wallet.log.filter((call) => call.method === "eth_signTypedData_v4")).toHaveLength(2);
+  expect(besides(page.errors, "/relay/deposit")).toEqual([]);
+  await page.close();
+}, 90_000);
+
+test("terms that change after the page read them stop the two-transaction Deposit, which says to review them", async () => {
+  const repo = "acme/shifting-two";
+  await stack.bind(repo, { forfeitBps: 5000 });
+  const contributor = await stack.account(3_000_000n);
+  const { page, wallet } = await walletPage(contributor);
+  await page.open(site.url("deposit.html?repo=acme/shifting-two&kind=pr&number=31"));
+  await connect(page, "ready");
+  await page.click('[data-action="two-step"]');
+  await page.waitForState("two-step-approve");
+  await page.click('[data-action="approve"]');
+  await page.waitForState("two-step-deposit");
+  await stack.bind(repo, { forfeitBps: 2500 });
+
+  await page.click('[data-action="deposit"]');
+  await page.waitForState("ready");
+  await frame(page, "deposit-terms-changed-two-step-1280");
+
+  expect(await page.text()).toMatch(/terms changed/i);
+  expect((await stack.depositOf(repo, "pr", 31)).status).toBe(0);
+  expect(wallet.log.filter((call) => call.method === "eth_sendTransaction")).toHaveLength(1);
+  await page.close();
+}, 90_000);
+
 test("a Deposit someone already made, a repo not set up, one about to start, and a broken link", async () => {
   await stack.propose("acme/soon");
   const { page } = await walletPage(await stack.account(0n));

@@ -9,13 +9,14 @@ import {
   createBountyWalletReader,
   DEPOSIT_STATUSES,
   depositAuthorization,
-  escrowAbi,
+  escrowV2Abi,
   forfeitVerdict,
   isValidSignatureNow,
   keyOf,
   kindCode,
   payoutSignature,
   repoIdOf,
+  termsHash,
 } from "../src/index.ts";
 import { artifact, startAnvil, type Anvil } from "./support/anvil.ts";
 
@@ -37,13 +38,13 @@ beforeAll(async () => {
   anvil = await startAnvil();
   chainId = await anvil.client.getChainId();
   usdc = await anvil.deploy("MockUSDC", []);
-  escrow = await anvil.deploy("BonaFideEscrow", [usdc, anvil.keeper, FORFEIT_SINK, BINDING_DELAY, 50_000_000n]);
+  escrow = await anvil.deploy("BonaFideEscrowV2", [usdc, anvil.keeper, FORFEIT_SINK, BINDING_DELAY, 50_000_000n]);
   factory = await anvil.deploy("BountyWalletFactory", [usdc, anvil.keeper]);
   for (const account of [anvil.contributor, anvil.maintainer]) {
     await anvil.send(anvil.deployer, usdc, usdcAbi, "mint", [account, 100_000_000n]);
   }
   const repoId = repoIdOf(REPO);
-  await anvil.send(anvil.keeper, escrow, escrowAbi, "proposeRepo", [
+  await anvil.send(anvil.keeper, escrow, escrowV2Abi, "proposeRepo", [
     repoId,
     anvil.maintainer,
     5000,
@@ -52,21 +53,26 @@ beforeAll(async () => {
   ]);
   await anvil.test.increaseTime({ seconds: Number(BINDING_DELAY) });
   await anvil.test.mine({ blocks: 1 });
-  await anvil.send(anvil.keeper, escrow, escrowAbi, "activateRepo", [repoId]);
+  await anvil.send(anvil.keeper, escrow, escrowV2Abi, "activateRepo", [repoId]);
 }, 120_000);
 
 afterAll(() => anvil?.stop());
+
+/** The terms the Binding in beforeAll names, hashed locally from what a Contributor was shown. */
+function activeTerms(): Hex {
+  return termsHash(anvil.maintainer, 5000, 7 * 86_400, AMOUNT);
+}
 
 function randomBytes32(): Hex {
   return toHex(crypto.getRandomValues(new Uint8Array(32)));
 }
 
 async function depositOf(key: Hex) {
-  return anvil.client.readContract({ address: escrow, abi: escrowAbi, functionName: "depositOf", args: [key] });
+  return anvil.client.readContract({ address: escrow, abi: escrowV2Abi, functionName: "depositOf", args: [key] });
 }
 
 /** A one-signature Deposit, signed by the contributor and relayed by another account. */
-async function signedDeposit(number: number): Promise<Hex> {
+async function signedDeposit(number: number, signedTerms = activeTerms()): Promise<Hex> {
   const salt = randomBytes32();
   const validBefore = (await anvil.now()) + 600n;
   const typedData = depositAuthorization({
@@ -78,11 +84,12 @@ async function signedDeposit(number: number): Promise<Hex> {
     number,
     from: anvil.contributor,
     value: AMOUNT,
+    termsHash: signedTerms,
     salt,
     validBefore,
   });
   const signature = await anvil.wallet.signTypedData({ account: anvil.contributor, ...typedData });
-  const receipt = await anvil.send(anvil.relayer, escrow, escrowAbi, "depositWithAuthorization", [
+  const receipt = await anvil.send(anvil.relayer, escrow, escrowV2Abi, "depositWithAuthorization", [
     repoIdOf(REPO),
     kindCode("pr"),
     BigInt(number),
@@ -92,7 +99,7 @@ async function signedDeposit(number: number): Promise<Hex> {
     salt,
     signature,
   ]);
-  const [deposited] = parseEventLogs({ abi: escrowAbi, eventName: "Deposited", logs: receipt.logs });
+  const [deposited] = parseEventLogs({ abi: escrowV2Abi, eventName: "Deposited", logs: receipt.logs });
   return deposited!.args.key;
 }
 
@@ -102,7 +109,7 @@ test("repo ids, Deposit keys and authorization nonces match the escrow's", async
   for (const kind of ["pr", "issue"] as const) {
     const onChain = await anvil.client.readContract({
       address: escrow,
-      abi: escrowAbi,
+      abi: escrowV2Abi,
       functionName: "keyOf",
       args: [repoId, kindCode(kind), 42n],
     });
@@ -110,14 +117,42 @@ test("repo ids, Deposit keys and authorization nonces match the escrow's", async
   }
   const key = keyOf(repoId, "pr", 42);
   const salt = randomBytes32();
-  expect(authorizationNonce(key, salt)).toBe(
+  const terms = activeTerms();
+  expect(authorizationNonce(key, terms, salt)).toBe(
     await anvil.client.readContract({
       address: escrow,
-      abi: escrowAbi,
+      abi: escrowV2Abi,
       functionName: "authorizationNonce",
-      args: [key, salt],
+      args: [key, terms, salt],
     }),
   );
+});
+
+test("a terms hash matches the escrow's, for the active Binding and for any terms", async () => {
+  expect(activeTerms()).toBe(
+    await anvil.client.readContract({
+      address: escrow,
+      abi: escrowV2Abi,
+      functionName: "activeTermsHash",
+      args: [repoIdOf(REPO)],
+    }),
+  );
+  expect(termsHash(anvil.contributor, 123, 86_400, 7n)).toBe(
+    await anvil.client.readContract({
+      address: escrow,
+      abi: escrowV2Abi,
+      functionName: "termsHash",
+      args: [anvil.contributor, 123, 86_400, 7n],
+    }),
+  );
+});
+
+test("the escrow turns away a Deposit signed under other terms, and nothing moves", async () => {
+  const before = await depositOf(keyOf(repoIdOf(REPO), "pr", 9));
+
+  await expect(signedDeposit(9, termsHash(anvil.maintainer, 5000, 7 * 86_400, AMOUNT * 2n))).rejects.toThrow();
+
+  expect(await depositOf(keyOf(repoIdOf(REPO), "pr", 9))).toEqual(before);
 });
 
 test("the escrow takes a Deposit signed from depositAuthorization, for the PR it names", async () => {
@@ -138,7 +173,7 @@ test("the escrow takes a Forfeit signed from forfeitVerdict, and isValidSignatur
 
   expect(await isValidSignatureNow(anvil.client, anvil.maintainer, hashTypedData(typedData), signature)).toBe(true);
   expect(await isValidSignatureNow(anvil.client, anvil.contributor, hashTypedData(typedData), signature)).toBe(false);
-  await anvil.send(anvil.relayer, escrow, escrowAbi, "forfeit", [key, typedData.message.sigDeadline, signature]);
+  await anvil.send(anvil.relayer, escrow, escrowV2Abi, "forfeit", [key, typedData.message.sigDeadline, signature]);
   expect(DEPOSIT_STATUSES[(await depositOf(key)).status]).toBe("forfeited");
 });
 

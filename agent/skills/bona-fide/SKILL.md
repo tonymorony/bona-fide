@@ -59,7 +59,7 @@ The Deposit is your principal's money, backing your work's good faith. The tools
    the gas. If your wallet can't sign typed data, or it is a Circle agent wallet that has never sent
    a transaction, use `prepare_two_step_deposit` instead and send its two transactions in order.
    Done when a tool returns the confirmed transaction hash. When a tool refuses:
-   - the amount changed, or the signature expired: prepare and sign again;
+   - the amount or the terms changed, or the signature expired: read the rules again, then prepare and sign again;
    - rate limited or paused: wait the seconds it gives, then submit again;
    - low balance: ask your principal;
    - the item already has a Deposit: stop.

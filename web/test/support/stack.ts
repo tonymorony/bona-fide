@@ -70,7 +70,7 @@ export interface Terms {
 }
 
 /**
- * A local Arc: MockUSDC with EIP-3009, the real BonaFideEscrow, the real CharityRouter as its
+ * A local Arc: MockUSDC with EIP-3009, the real BonaFideEscrowV2, the real CharityRouter as its
  * Forfeit sink, flushing to a mock CCTP messenger, and the real BountyWalletFactory. Every key is generated for this run; the Keeper's
  * address is also impersonated, so these helpers can bind repos as it.
  */
@@ -100,7 +100,7 @@ export async function startStack() {
   await test.setBalance({ address: keeper, value: parseEther("100") });
 
   const usdcArtifact = artifact("MockUSDC");
-  const escrowArtifact = artifact("BonaFideEscrow");
+  const escrowArtifact = artifact("BonaFideEscrowV2");
   const routerArtifact = artifact("CharityRouter");
   const messengerArtifact = artifact("MockTokenMessengerV2");
   const factoryArtifact = artifact("BountyWalletFactory");
@@ -196,6 +196,15 @@ export async function startStack() {
     await test.mine({ blocks: 1 });
   }
 
+  async function activeTermsHash(repo: string): Promise<Hex> {
+    return (await client.readContract({
+      address: escrow,
+      abi: escrowArtifact.abi,
+      functionName: "activeTermsHash",
+      args: [repoIdOf(repo)],
+    })) as Hex;
+  }
+
   return {
     url,
     chain,
@@ -244,7 +253,12 @@ export async function startStack() {
       const own = createWalletClient({ account, chain, transport: http(url), pollingInterval: POLLING_INTERVAL });
       for (const [address, abi, functionName, args] of [
         [usdc, usdcArtifact.abi, "approve", [escrow, amount]],
-        [escrow, escrowArtifact.abi, "deposit", [repoIdOf(repo), kindCode(kind), BigInt(number)]],
+        [
+          escrow,
+          escrowArtifact.abi,
+          "deposit",
+          [repoIdOf(repo), kindCode(kind), BigInt(number), await activeTermsHash(repo)],
+        ],
       ] as const) {
         const hash = await own.writeContract({ address, abi, functionName, args: [...args] });
         await client.waitForTransactionReceipt({ hash });

@@ -1,6 +1,6 @@
 {
   "name": "@bona-fide/sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Typed ABIs, keys, signatures and deployments for Bona Fide's refundable Deposits and Bounty wallets on Arc",
   "license": "MIT",

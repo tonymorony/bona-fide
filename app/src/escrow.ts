@@ -1,4 +1,4 @@
-import { DEPOSIT_STATUSES, escrowAbi, KINDS } from "@bona-fide/sdk";
+import { BINDING_EXPIRY_SECONDS, DEPOSIT_STATUSES, escrowV2Abi, KINDS } from "@bona-fide/sdk";
 import {
   BaseError,
   ContractFunctionZeroDataError,
@@ -10,10 +10,10 @@ import {
 } from "viem";
 import type { Binding, Chain, DepositedEvent, EscrowEvent } from "./ports.ts";
 
-const DEPOSITED = getAbiItem({ abi: escrowAbi, name: "Deposited" });
-const REPO_ACTIVATED = getAbiItem({ abi: escrowAbi, name: "RepoActivated" });
-const REFUNDED = getAbiItem({ abi: escrowAbi, name: "Refunded" });
-const FORFEITED = getAbiItem({ abi: escrowAbi, name: "Forfeited" });
+const DEPOSITED = getAbiItem({ abi: escrowV2Abi, name: "Deposited" });
+const REPO_ACTIVATED = getAbiItem({ abi: escrowV2Abi, name: "RepoActivated" });
+const REFUNDED = getAbiItem({ abi: escrowV2Abi, name: "Refunded" });
+const FORFEITED = getAbiItem({ abi: escrowV2Abi, name: "Forfeited" });
 const STATUS_ACTIVE = DEPOSIT_STATUSES.indexOf("active");
 
 interface RepoConfig {
@@ -62,7 +62,7 @@ export function createEscrowChain({ client, escrow, fromBlock = 0n }: EscrowChai
   function depositOf(key: Hex, blockNumber?: bigint) {
     return client.readContract({
       address: escrow,
-      abi: escrowAbi,
+      abi: escrowV2Abi,
       functionName: "depositOf",
       args: [key],
       blockNumber,
@@ -115,7 +115,7 @@ export function createEscrowChain({ client, escrow, fromBlock = 0n }: EscrowChai
     try {
       const { maintainer } = await client.readContract({
         address: escrow,
-        abi: escrowAbi,
+        abi: escrowV2Abi,
         functionName: "activeConfig",
         args: [repoId],
         blockNumber,
@@ -231,16 +231,18 @@ export function createEscrowChain({ client, escrow, fromBlock = 0n }: EscrowChai
       return { depositor, amount, serial, txHash: await transactionOf(key, serial, before ?? fromBlock - 1n) };
     },
 
-    async bindingOf(repoId) {
-      const [active, [pending, effectiveAt]] = await Promise.all([
-        client.readContract({ address: escrow, abi: escrowAbi, functionName: "activeConfig", args: [repoId] }),
-        client.readContract({ address: escrow, abi: escrowAbi, functionName: "pendingConfig", args: [repoId] }),
+    async bindingOf(repoId, { includeExpired = false } = {}) {
+      const [active, [pending, effectiveAt], latest] = await Promise.all([
+        client.readContract({ address: escrow, abi: escrowV2Abi, functionName: "activeConfig", args: [repoId] }),
+        client.readContract({ address: escrow, abi: escrowV2Abi, functionName: "pendingConfig", args: [repoId] }),
+        client.getBlock({ blockTag: "latest" }),
       ]);
       const proposed = bindingFrom(pending);
-      return {
-        active: bindingFrom(active),
-        pending: proposed && { ...proposed, effectiveAt: new Date(Number(effectiveAt) * 1000) },
-      };
+      const shown = proposed && { ...proposed, effectiveAt: new Date(Number(effectiveAt) * 1000) };
+      // Past its week it can never be activated: the Maintainer's next proof proposes it again.
+      const dead = shown !== null && latest.timestamp > effectiveAt + BigInt(BINDING_EXPIRY_SECONDS);
+      if (dead && !includeExpired) return { active: bindingFrom(active), pending: null, expired: shown };
+      return { active: bindingFrom(active), pending: shown };
     },
 
     async startedAt(repoId) {

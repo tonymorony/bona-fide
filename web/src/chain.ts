@@ -1,4 +1,11 @@
-import { chainOf, DEPOSIT_STATUSES, escrowAbi, usdcAbi, type DepositStatus } from "@bona-fide/sdk";
+import {
+  BINDING_EXPIRY_SECONDS,
+  chainOf,
+  DEPOSIT_STATUSES,
+  escrowV2Abi,
+  usdcAbi,
+  type DepositStatus,
+} from "@bona-fide/sdk";
 import { createPublicClient, http, zeroAddress, type Address, type Hex, type PublicClient } from "viem";
 import type { LiveNetwork, Network } from "./network.ts";
 
@@ -47,15 +54,18 @@ function dateOf(seconds: bigint): Date {
 
 /** The reads every page makes, from the network's public RPC. */
 export function createChainReader(client: PublicClient, network: LiveNetwork) {
-  const escrow = { address: network.escrow, abi: escrowAbi } as const;
+  const escrow = { address: network.escrow, abi: escrowV2Abi } as const;
 
   return {
     async repoTerms(repoId: Hex): Promise<RepoTerms> {
-      const [active, [pending, effectiveAt]] = await Promise.all([
+      const [active, [pending, effectiveAt], latest] = await Promise.all([
         client.readContract({ ...escrow, functionName: "activeConfig", args: [repoId] }),
         client.readContract({ ...escrow, functionName: "pendingConfig", args: [repoId] }),
+        client.getBlock({ blockTag: "latest" }),
       ]);
-      const proposed = termsFrom(pending);
+      // A Binding nobody activated within a week of taking effect can't be: it isn't about to start.
+      const expired = latest.timestamp > effectiveAt + BigInt(BINDING_EXPIRY_SECONDS);
+      const proposed = expired ? null : termsFrom(pending);
       return { active: termsFrom(active), pending: proposed && { ...proposed, effectiveAt: dateOf(effectiveAt) } };
     },
 

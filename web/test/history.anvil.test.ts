@@ -108,3 +108,15 @@ test("the pages read a repo's active and pending terms, and a Deposit's state, f
   expect(await reader.bindingDelaySeconds()).toBe(3600);
   expect((await reader.now()).getTime()).toBe(Number(await stack.now()) * 1000);
 });
+
+test("a pending Binding nobody activated within a week of taking effect isn't shown as about to start", async () => {
+  const repo = "acme/expired-terms";
+  const reader = createChainReader(publicClientFor(stack.network), stack.network);
+  await stack.propose(repo, { amount: 3_000_000n });
+  await stack.advance(3600 + 6 * 86_400);
+  expect((await reader.repoTerms(repoIdOf(repo))).pending).toMatchObject({ amount: 3_000_000n });
+
+  await stack.advance(2 * 86_400);
+
+  expect(await reader.repoTerms(repoIdOf(repo))).toEqual({ active: null, pending: null });
+});

@@ -1,10 +1,11 @@
 import {
   DEPOSIT_STATUSES,
-  escrowAbi,
+  escrowV2Abi,
   keyOf,
   kindCode,
   relayDepositRoute,
   repoIdOf,
+  termsHash,
   usdcAbi,
   type Decoded,
   type Kind,
@@ -98,8 +99,8 @@ export function createDepositRelay({
 
   async function relay(deposit: SignedDeposit, repoId: Hex, key: Hex): Promise<Response> {
     const [binding, existing] = await Promise.all([
-      client.readContract({ address: escrow, abi: escrowAbi, functionName: "activeConfig", args: [repoId] }),
-      client.readContract({ address: escrow, abi: escrowAbi, functionName: "depositOf", args: [key] }),
+      client.readContract({ address: escrow, abi: escrowV2Abi, functionName: "activeConfig", args: [repoId] }),
+      client.readContract({ address: escrow, abi: escrowV2Abi, functionName: "depositOf", args: [key] }),
     ]);
     if (binding.maintainer === zeroAddress) {
       return refuse(409, "inactive", `Bona Fide isn't active for ${deposit.repo}, so it takes no Deposits.`);
@@ -110,6 +111,16 @@ export function createDepositRelay({
         "amount-changed",
         `The Deposit for ${deposit.repo} is ${usdc(binding.amount)}, but this authorization is for ${usdc(deposit.value)}. Sign a new one for ${usdc(binding.amount)}.`,
         { amount: binding.amount.toString() },
+      );
+    }
+    // The nonce the Contributor signed commits to these terms: under any others the escrow computes another
+    // nonce, and USDC rejects the signature after the relayer has paid for the attempt. Say so before sending.
+    const active = termsHash(binding.maintainer, binding.forfeitBps, binding.timeout, binding.amount);
+    if (deposit.termsHash.toLowerCase() !== active) {
+      return refuse(
+        409,
+        "terms-changed",
+        `The terms for ${deposit.repo} changed after this authorization was signed, so nothing was sent. Review the new terms, then sign a new authorization.`,
       );
     }
     if (existing.status === STATUS_ACTIVE) {
@@ -124,7 +135,7 @@ export function createDepositRelay({
       .simulateContract({
         account: wallet.account,
         address: escrow,
-        abi: escrowAbi,
+        abi: escrowV2Abi,
         functionName: "depositWithAuthorization",
         args: [
           repoId,
@@ -184,7 +195,7 @@ export function createDepositRelay({
     if (/balance/i.test(reason)) return "low-balance";
     if (/signature/i.test(reason)) return "bad-signature";
     const balance = await client
-      .readContract({ address: escrow, abi: escrowAbi, functionName: "usdc" })
+      .readContract({ address: escrow, abi: escrowV2Abi, functionName: "usdc" })
       .then((usdc) =>
         client.readContract({ address: usdc, abi: usdcAbi, functionName: "balanceOf", args: [deposit.from] }),
       )

@@ -118,7 +118,7 @@ While the check asks for a Deposit, its summary and the App's comment end with a
 show, for AI agents:
 
 ```html
-<!-- bona-fide:deposit-request {"v":1,"chainId":5042,"escrow":"0xe2fe798427CFb43134FC37F6EE054c2da818fAc9","repo":"acme/widgets","kind":"pr","number":128,"amount":"1000000","depositUrl":"https://bofi.live/deposit?repo=acme%2Fwidgets&kind=pr&number=128","llmsTxtUrl":"https://bofi.live/llms.txt"} -->
+<!-- bona-fide:deposit-request {"v":1,"chainId":5042,"escrow":"0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4","repo":"acme/widgets","kind":"pr","number":128,"amount":"1000000","depositUrl":"https://bofi.live/deposit?repo=acme%2Fwidgets&kind=pr&number=128","llmsTxtUrl":"https://bofi.live/llms.txt"} -->
 ```
 
 It names the escrow and its chain, the PR or issue, the amount in USDC base units, the deposit page,
@@ -209,7 +209,9 @@ A Maintainer binds a repo by committing `.github/bona-fide.yml` with a `maintain
 default branch (see [Turn it on for a repo](#turn-it-on-for-a-repo)), then signing a proof of
 control of that wallet and sending it to `POST /binding-proof`. The Keeper proposes the file's
 amount, forfeit share and Timeout for that wallet. The Binding takes effect after the escrow's
-Binding delay, 1 hour on Arc; the Keeper activates it then.
+Binding delay, 24 hours on Arc; the Keeper activates it then. The escrow accepts an activation until a week
+after that (`BINDING_EXPIRY`). A Binding nobody activated in that week has expired: the Keeper sends no
+activation for it and logs that it expired, and the Maintainer's next proof proposes it again.
 
 ### Signer hygiene
 
@@ -664,8 +666,8 @@ The host reads these environment variables:
 | `GITHUB_APP_ID` | required | |
 | `GITHUB_PRIVATE_KEY` | required | The App's PEM key; `\n` escapes are allowed |
 | `RPC_URL` | required | An Arc RPC endpoint that serves historical state |
-| `ESCROW_ADDRESS` | required | |
-| `ESCROW_FROM_BLOCK` | `0` | The escrow's deploy block. Searches start here, and on start the Keeper reads every Binding proposed and every Deposit made since |
+| `ESCROW_ADDRESS` | required | The `BonaFideEscrowV2` address: `0x77A76aA02C4B9e78494b68b659dB1c65a21C0fE4` on Arc and on Arc Testnet. The retired v1 escrow isn't read |
+| `ESCROW_FROM_BLOCK` | `0` | The escrow's deploy block: 36513514 on Arc, 77483070 on Arc Testnet. Searches start here, and on start the Keeper reads every Binding proposed and every Deposit made since |
 | `DEPOSIT_PAGE_URL` | required | The check links to it with `?repo=owner/repo&kind=pr\|issue&number=N`. The [Deposit request](#the-deposit-request-for-ai-agents) also points agents to `/llms.txt` on its site |
 | `SETUP_PAGE_URL` | required | The Maintainer's setup page. Until a repo is set up, its checks link Maintainers to it with `?repo=owner/repo` |
 | `EXPLORER_URL` | `https://explorer.arc.io` | The block explorer a check links each Deposit's transaction to. On Arc testnet, `https://explorer.testnet.arc.io` |
@@ -881,8 +883,10 @@ credentials, so it allows any origin and answers a CORS preflight; any method ot
 ### `POST /relay/deposit`
 
 With `RELAYER_PRIVATE_KEY` set, the host relays a Contributor's one-signature Deposit (an EIP-3009
-authorization) and pays its gas. It checks that the repo is active and the value is the current
-amount, and simulates the Deposit before sending it. It takes 10 requests a minute per IP and 30
+authorization) and pays its gas. It checks that the repo is active, the value is the current
+amount and the authorization's `termsHash` is the hash of the repo's active terms (the nonce it signed commits to
+them, so under other terms USDC would reject it after the relayer paid for the attempt), and simulates the
+Deposit before sending it. It takes 10 requests a minute per IP and 30
 per repo, and refuses an authorization with under two minutes left. It pays for at most 10 Deposits
 a day from one wallet and 3 for one PR or issue: an exempt item's Deposit is refunded at once, so
 one balance could otherwise go round and round at the relayer's cost. It sends no CORS headers, so the deposit page must be served from the App's origin. The

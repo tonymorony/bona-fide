@@ -5,6 +5,7 @@ import {
   forfeitVerdict,
   keyOf,
   repoIdOf,
+  termsHash,
 } from "@bona-fide/sdk";
 import { parseEventLogs, toHex, type Address, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -38,6 +39,11 @@ async function chainTime(chain: Anvil): Promise<bigint> {
   return BigInt(Math.floor((await chain.now()).getTime() / 1000));
 }
 
+/** The hash of the terms anvil.bind gives a repo by default, computed here as the deposit page does. */
+async function activeTerms(): Promise<Hex> {
+  return termsHash(anvil.maintainer, 5000, 7 * 86_400, 1_000_000n);
+}
+
 function randomBytes32(): Hex {
   return toHex(crypto.getRandomValues(new Uint8Array(32)));
 }
@@ -60,12 +66,14 @@ test("repo ids, Deposit keys and authorization nonces match the escrow's", async
   }
   const key = keyOf(repoId, "pr", 42);
   const salt = randomBytes32();
-  expect(authorizationNonce(key, salt)).toBe(
+  const terms = await activeTerms();
+  expect(terms).toBe(await anvil.activeTermsHash(REPO));
+  expect(authorizationNonce(key, terms, salt)).toBe(
     await anvil.client.readContract({
       address: anvil.escrow,
       abi: anvil.escrowAbi,
       functionName: "authorizationNonce",
-      args: [key, salt],
+      args: [key, terms, salt],
     }),
   );
 });
@@ -83,6 +91,7 @@ test("the App relays a one-signature Deposit signed from the deposit page's type
     number: 7,
     from: signer.address,
     value: 1_000_000n,
+    termsHash: await activeTerms(),
     salt: randomBytes32(),
     validBefore: (await chainTime(anvil)) + BigInt(WINDOWS.deposit),
   };
