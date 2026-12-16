@@ -1,4 +1,4 @@
-import { defineChain, type Address } from "viem";
+import { defineChain, type Address, type Chain } from "viem";
 import { ARC_USDC } from "./usdc.ts";
 
 /** Where Bona Fide's contracts live on one network. */
@@ -54,7 +54,7 @@ export const arcTestnet = {
 } as const satisfies Deployment;
 
 /** The network as viem's chain: USDC is Arc's gas token, with 18 decimals. */
-export function chainOf(network: Pick<Deployment, "chainId" | "name" | "rpcUrl" | "explorerUrl" | "testnet">) {
+export function chainOf(network: Pick<Deployment, "chainId" | "name" | "rpcUrl" | "explorerUrl" | "testnet">): Chain {
   return defineChain({
     id: network.chainId,
     name: network.name,
